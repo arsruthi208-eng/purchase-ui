@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Trash2, Pencil } from '../icons'
+import { Plus, Trash2, Pencil, Download } from '../icons'
 import { SearchableSelect } from '../components/ui/SearchableSelect'
 import {
   schoolOrdersApi, type SchoolOrderSummary, type CreateSchoolOrderRequest,
@@ -12,6 +12,7 @@ import { useApiList } from '../hooks/useApiData'
 import { Modal, FormError, FormActions, statusBadge, today, LoadError, FilterBar, SortableTh } from '../components/ui'
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
+import { exportSalesOrderSummary } from '../utils/exportSalesOrderSummary'
 
 const GENDERS = ['BOYS', 'GIRLS', 'UNISEX'] as const
 const KINDS: SchoolOrderKind[] = ['SCHOOL_STD', 'SCHOOL_SIZE', 'CORPORATE']
@@ -201,6 +202,21 @@ export default function SchoolOrders() {
     sortDesc ? b.orderDate.localeCompare(a.orderDate) : a.orderDate.localeCompare(b.orderDate)
   )
 
+  const [exporting, setExporting] = useState(false)
+  const exportExcel = async () => {
+    if (sorted.length === 0) { showError('Nothing to export', 'No sales orders match the current filters'); return }
+    setExporting(true)
+    try {
+      const details = await Promise.all(sorted.map(o => schoolOrdersApi.getById(o.id)))
+      exportSalesOrderSummary(details)
+    } catch (e: any) {
+      if (isForbiddenError(e)) showError('Access Denied', PERMISSION_DENIED_MSG)
+      else showError('Export Failed', e.message ?? 'Could not export sales orders')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <div className="page">
       {dialog}
@@ -209,7 +225,12 @@ export default function SchoolOrders() {
           <div className="page-title">Sales Orders</div>
           <div className="page-subtitle">{orders.length} order{orders.length !== 1 ? 's' : ''}</div>
         </div>
-        <button className="btn btn-primary" onClick={openCreate}><Plus size={16} />New Order</button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button className="btn btn-secondary" onClick={exportExcel} disabled={exporting}>
+            <Download size={16} />{exporting ? 'Exporting…' : 'Export Excel'}
+          </button>
+          <button className="btn btn-primary" onClick={openCreate}><Plus size={16} />New Order</button>
+        </div>
       </div>
 
       {showForm && (
