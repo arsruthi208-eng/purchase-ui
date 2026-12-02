@@ -66,7 +66,7 @@ function fabricLabel(name?: string, colour?: string): string {
 
 /** Professionally formatted single-sheet summary of all fabric PO lines. */
 export function exportFabricPoSummary(details: PoDetail[]) {
-  const heads = ['S.No', 'School Name', 'Purchase Party', 'Date', 'Item', 'Fabric', 'Quantity', 'Status']
+  const heads = ['S.No', 'PO Number', 'School Name', 'Purchase Party', 'Date', 'Item', 'Fabric', 'Quantity', 'Status']
   const colCount = heads.length
 
   const pad = (cell0: Cell, style: Style): Cell[] => [cell0, ...Array.from({ length: colCount - 1 }, () => c('', style))]
@@ -101,6 +101,7 @@ export function exportFabricPoSummary(details: PoDetail[]) {
       sn += 1
       rows.push([
         c(sn, cell(z, {}, 'center')),
+        c(po.poNumber, cell(z, { font: f({ bold: true }) }, 'center')),
         c(school, cell(z)),
         c(party, cell(z, { font: f({ bold: true, color: { rgb: NAVY } }) })),
         c(date, cell(z, {}, 'center')),
@@ -114,12 +115,13 @@ export function exportFabricPoSummary(details: PoDetail[]) {
 
   rows.push([
     c('', S.foot),
+    c('', S.foot),
     c(`TOTAL (${sn} line${sn === 1 ? '' : 's'} across ${sorted.length} PO${sorted.length === 1 ? '' : 's'})`, S.foot),
     c('', S.foot), c('', S.foot), c('', S.foot), c('', S.foot), c('', S.foot), c('', S.foot),
   ])
 
   const ws = XLSX.utils.aoa_to_sheet(rows as unknown as XLSX.CellObject[][])
-  ws['!cols'] = [7, 28, 28, 12, 18, 32, 14, 16].map(wch => ({ wch }))
+  ws['!cols'] = [7, 14, 28, 28, 12, 18, 32, 14, 16].map(wch => ({ wch }))
   ws['!merges'] = merges
   ws['!rows'] = rows.map((_, i) => (i === 0 ? { hpt: 28 } : i === 1 ? { hpt: 24 } : i === headerRow ? { hpt: 30 } : {}))
   ws['!views'] = [{ state: 'frozen', ySplit: headerRow + 1, showGridLines: false }] as never
