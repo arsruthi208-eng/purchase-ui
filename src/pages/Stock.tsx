@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, Pencil, Trash2, TrendingUp, TrendingDown, Package } from '../icons'
+import { Plus, Pencil, Trash2, TrendingUp, TrendingDown, Package, Download } from '../icons'
 import { SearchableSelect } from '../components/ui/SearchableSelect'
 import { stockApi, type StockEntry, type StockBalanceSummary, type CreateStockEntryRequest } from '../api/stock'
 import { type RollEntry, fabricRollsApi } from '../api/fabricRolls'
@@ -10,6 +10,7 @@ import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 import { shortUnit, unitWord, UOM_PRESETS } from '../utils/units'
 import { useAuth } from '../context/AuthContext'
+import { exportStockSummary } from '../utils/exportStockSummary'
 
 const ITEM_TYPES = ['FABRIC', 'ACCESSORY'] as const
 const VIEWS = ['balance', 'entries'] as const
@@ -197,6 +198,22 @@ export default function Stock() {
     ? (form.referenceId ? unitOf(form.referenceId) : 'METER')
     : (form.unitOfMeasure?.trim() || (form.referenceId ? unitOf(form.referenceId) : 'PCS'))
 
+  const [exporting, setExporting] = useState(false)
+  const exportExcel = async () => {
+    setExporting(true)
+    try {
+      const [fabs, accs, fBal, aBal] = await Promise.all([
+        fabricsApi.list(), accessoriesApi.list(), stockApi.listBalances('FABRIC'), stockApi.listBalances('ACCESSORY'),
+      ])
+      exportStockSummary(fabs, accs, fBal, aBal)
+    } catch (e: any) {
+      if (isForbiddenError(e)) showError('Access Denied', PERMISSION_DENIED_MSG)
+      else showError('Export Failed', e.message ?? 'Could not export stock')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   const loadBalances = () => {
     setBalLoading(true)
     stockApi.listBalances(itemType).then(setBalances).finally(() => setBalLoading(false))
@@ -383,7 +400,12 @@ export default function Stock() {
           <div className="page-title">Stock Inventory</div>
           <div className="page-subtitle">Live balance across all movements</div>
         </div>
-        <button className="btn btn-primary" onClick={openCreate}><Plus size={16} />Add Opening Stock</button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button className="btn btn-secondary" onClick={exportExcel} disabled={exporting}>
+            <Download size={16} />{exporting ? 'Exporting…' : 'Export Excel'}
+          </button>
+          <button className="btn btn-primary" onClick={openCreate}><Plus size={16} />Add Opening Stock</button>
+        </div>
       </div>
 
       <StockAlertBanner items={belowMin} />
