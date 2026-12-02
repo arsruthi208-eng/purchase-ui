@@ -68,7 +68,17 @@ export interface PoDetail {
   notes?: string
   status: string
   items: PoItem[]
+  manualLines?: PoManualLine[]
   signatures?: PoSignature[]
+}
+
+export interface PoManualLine {
+  schoolId: string
+  schoolName?: string
+  styleId: string
+  styleName?: string
+  standard: string
+  quantity: number
 }
 
 export interface PoItem {
@@ -105,6 +115,8 @@ export interface CreatePoRequest {
   transportDetails?: string
   notes?: string
   poKind?: 'FABRIC' | 'ACCESSORY'
+  /** School / std / style / qty rows used only when no sales order is selected */
+  manualLines: PoManualLine[]
   items: {
     fabricId?: string
     accessoryId?: string

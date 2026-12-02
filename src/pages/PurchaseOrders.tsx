@@ -10,6 +10,7 @@ import { fabricsApi, type Fabric } from '../api/fabrics'
 import { coloursApi, type Colour } from '../api/colours'
 import { schoolOrdersApi, type SchoolOrderSummary, type SchoolOrderDetail } from '../api/schoolOrders'
 import { stylesApi, type Style } from '../api/styles'
+import { schoolsApi, type School } from '../api/schools'
 import { useApiList } from '../hooks/useApiData'
 import { PresetOrCustomSelect, Modal, FormError, FormActions, statusBadge, today, LoadError, FilterBar, SortableTh } from '../components/ui'
 import { useAlertDialog } from '../hooks/useAlertDialog'
@@ -48,6 +49,7 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
   const { data: colours }      = useApiList<Colour>(() => coloursApi.list())
   const { data: schoolOrders } = useApiList<SchoolOrderSummary>(() => schoolOrdersApi.list())
   const { data: styles } = useApiList<Style>(() => stylesApi.list())
+  const { data: schools } = useApiList<School>(() => schoolsApi.list())
   const [orderDetails, setOrderDetails] = useState<Record<string, SchoolOrderDetail>>({})
   const [filter, setFilter] = useState('')
   const [search, setSearch] = useState('')
@@ -55,6 +57,7 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
   const [form, setForm] = useState<CreatePoRequest>({
     purchasePartyId: '',
     schoolOrderIds: [],
+    manualLines: [],
     poDate: today(),
     expectedDeliveryDate: '',
     shippingAddress: '',
@@ -128,6 +131,7 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
     setForm({
       purchasePartyId: '',
       schoolOrderIds: [],
+      manualLines: [],
       poDate: today(),
       expectedDeliveryDate: '',
       shippingAddress: PRESET_ADDRESSES[0],
@@ -147,6 +151,7 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
       setForm({
         purchasePartyId: detail.purchasePartyId ?? '',
         schoolOrderIds: detail.schoolOrders?.length ? detail.schoolOrders.map(o => o.id) : (detail.schoolOrderId ? [detail.schoolOrderId] : []),
+        manualLines: (detail.manualLines ?? []).map(l => ({ schoolId: l.schoolId, styleId: l.styleId, standard: l.standard, quantity: l.quantity })),
         poDate: detail.poDate,
         expectedDeliveryDate: detail.expectedDeliveryDate ?? '',
         shippingAddress: detail.shippingAddress ?? '',
@@ -219,6 +224,25 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
         orderDate: sum?.orderDate ?? det?.orderDate ?? '', loaded: !!det, rows,
         qty: rows.reduce((a, r) => a + r.qty, 0), meters: parseFloat(rows.reduce((a, r) => a + r.meters, 0).toFixed(2)) }
     })
+    // No sales order: build the same groups from the manual school / std / style rows
+    if (form.schoolOrderIds.length === 0) {
+      const bySchool = new Map<string, typeof orders[number]>()
+      form.manualLines.forEach((l, i) => {
+        if (!l.schoolId || !l.styleId || !(l.quantity > 0)) return
+        const rate = styleRate[l.styleId]
+        const meters = parseFloat(((rate ?? 0) * l.quantity).toFixed(2))
+        const g = bySchool.get(l.schoolId) ?? {
+          id: l.schoolId, label: 'Manual', school: schools.find(sc => sc.id === l.schoolId)?.schoolName ?? '',
+          subject: undefined, orderDate: '', loaded: true, rows: [], qty: 0, meters: 0,
+        }
+        g.rows.push({ key: `m${i}`, styleId: l.styleId, styleName: styles.find(st => st.id === l.styleId)?.styleName ?? '',
+          gender: '', standard: l.standard, qty: l.quantity, rate, meters })
+        g.qty += l.quantity
+        g.meters = parseFloat((g.meters + meters).toFixed(2))
+        bySchool.set(l.schoolId, g)
+      })
+      orders.push(...bySchool.values())
+    }
     return {
       orders,
       totalQty: orders.reduce((a, o) => a + o.qty, 0),
@@ -226,7 +250,14 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
       missingRate: orders.some(o => o.rows.some(r => r.rate == null)),
       loading: orders.some(o => !o.loaded),
     }
-  }, [form.schoolOrderIds, orderDetails, schoolOrders, styleRate])
+  }, [form.schoolOrderIds, form.manualLines, orderDetails, schoolOrders, styleRate, schools, styles])
+
+  const updateManual = (idx: number, patch: Partial<CreatePoRequest['manualLines'][number]>) =>
+    setForm(p => ({ ...p, manualLines: p.manualLines.map((l, i) => i === idx ? { ...l, ...patch } : l) }))
+  const addManual = () =>
+    setForm(p => ({ ...p, manualLines: [...p.manualLines, { schoolId: '', styleId: '', standard: '', quantity: 0 }] }))
+  const deleteManual = (idx: number) =>
+    setForm(p => ({ ...p, manualLines: p.manualLines.filter((_, i) => i !== idx) }))
 
   const updateLine = (idx: number, patch: Partial<Line>) => {
     setForm(p => ({
@@ -257,7 +288,9 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
   }
 
   const save = async () => {
-    if (form.schoolOrderIds.length === 0) { setError('Add at least one school order — a PO must be linked to a school order'); return }
+    if (form.schoolOrderIds.length === 0 && form.manualLines.some(l => !l.schoolId || !l.styleId || !l.standard.trim() || !(l.quantity > 0))) {
+      setError('Each manual row needs school, standard, style and quantity'); return
+    }
     if (!form.purchasePartyId || !form.poDate) { setError('Purchase party and PO date are required'); return }
     if (form.items.length === 0) { setError('Add at least one line'); return }
     if (isAccessory) {
@@ -278,6 +311,9 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
         notes: form.notes || undefined,
         poKind: kind,
         schoolOrderId: form.schoolOrderIds[0],
+        manualLines: form.schoolOrderIds.length === 0
+          ? form.manualLines.map(l => ({ ...l, standard: l.standard.trim() }))
+          : [],
         items: form.items.map(l => ({
           ...l,
           colourId: l.colourId || undefined,
@@ -361,7 +397,7 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
               <input type="date" value={form.poDate} onChange={e => setForm(p => ({ ...p, poDate: e.target.value }))} />
             </div>
             <div className="form-group">
-              <label>School Orders * <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(add more than one if needed)</span></label>
+              <label>School Orders <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional · add more than one if needed)</span></label>
               <SearchableSelect
                 value=""
                 onChange={id => { if (id) setForm(p => p.schoolOrderIds.includes(id) ? p : ({ ...p, schoolOrderIds: [...p.schoolOrderIds, id] })) }}
@@ -369,7 +405,6 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
                 options={schoolOrders
                   .filter(so => !form.schoolOrderIds.includes(so.id))
                   .map(so => ({ value: so.id, label: `${so.orderNumber} — ${so.schoolName}`, sublabel: so.subject }))}
-                style={{ borderColor: form.schoolOrderIds.length === 0 ? '#fca5a5' : undefined }}
               />
               {form.schoolOrderIds.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
@@ -429,6 +464,42 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
               />
             </div>
           </div>
+
+          {form.schoolOrderIds.length === 0 && (
+            <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 14, background: '#f8fafc' }}>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>
+                Manual entry (no sales order){' '}
+                <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: 12 }}>— school, standard, style and quantity</span>
+              </div>
+              {form.manualLines.length > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 0.8fr 2fr 0.8fr auto', gap: 8, marginBottom: 6, fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
+                  <span>School</span><span>Std</span><span>Style</span><span>Qty (pcs)</span><span />
+                </div>
+              )}
+              {form.manualLines.map((l, idx) => (
+                <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 0.8fr 2fr 0.8fr auto', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                  <SearchableSelect
+                    value={l.schoolId}
+                    onChange={v => updateManual(idx, { schoolId: v })}
+                    placeholder="School *"
+                    options={schools.map(sc => ({ value: sc.id, label: sc.schoolName }))}
+                  />
+                  <input placeholder="Std *" value={l.standard} onChange={e => updateManual(idx, { standard: e.target.value })} />
+                  <SearchableSelect
+                    value={l.styleId}
+                    onChange={v => updateManual(idx, { styleId: v })}
+                    placeholder="Style *"
+                    options={styles.map(st => ({ value: st.id, label: st.styleName }))}
+                  />
+                  <input type="number" placeholder="Qty *" value={l.quantity || ''} onChange={e => updateManual(idx, { quantity: Number(e.target.value) })} />
+                  <button type="button" className="btn-icon" title="Remove row" style={{ color: '#dc2626' }} onClick={() => deleteManual(idx)}>
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))}
+              <button type="button" className="btn btn-sm btn-secondary" onClick={addManual}>+ Add row</button>
+            </div>
+          )}
 
           {!isAccessory && requirement.orders.length > 0 && (
             <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 14, background: '#f8fafc' }}>
