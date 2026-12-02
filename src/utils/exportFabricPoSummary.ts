@@ -9,7 +9,7 @@ const ZEBRA = 'F6F8FC'
 type Style = Record<string, unknown>
 const thin = { style: 'thin', color: { rgb: 'B8C2D6' } }
 const border = { top: thin, bottom: thin, left: thin, right: thin }
-const f = (extra: object = {}) => ({ name: 'Calibri', sz: 10, ...extra })
+const f = (extra: object = {}) => ({ name: 'Calibri', sz: 14, ...extra })
 const fill = (rgb: string) => ({ patternType: 'solid', fgColor: { rgb } })
 
 const S = {
@@ -121,9 +121,9 @@ export function exportFabricPoSummary(details: PoDetail[]) {
   ])
 
   const ws = XLSX.utils.aoa_to_sheet(rows as unknown as XLSX.CellObject[][])
-  ws['!cols'] = [7, 14, 28, 28, 12, 18, 32, 14, 16].map(wch => ({ wch }))
+  ws['!cols'] = [8, 16, 32, 32, 13, 20, 36, 16, 18].map(wch => ({ wch }))
   ws['!merges'] = merges
-  ws['!rows'] = rows.map((_, i) => (i === 0 ? { hpt: 28 } : i === 1 ? { hpt: 24 } : i === headerRow ? { hpt: 30 } : {}))
+  ws['!rows'] = rows.map((_, i) => (i === 0 ? { hpt: 28 } : i === 1 ? { hpt: 24 } : i === headerRow ? { hpt: 32 } : { hpt: 22 }))
   ws['!views'] = [{ state: 'frozen', ySplit: headerRow + 1, showGridLines: false }] as never
   ;(ws as Record<string, unknown>)['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 }
   ;(ws as Record<string, unknown>)['!sheetPr'] = { pageSetUpPr: { fitToPage: true } }
