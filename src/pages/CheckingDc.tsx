@@ -281,12 +281,12 @@ export default function CheckingDc() {
                 <tr><td colSpan={8}><div className="empty-state">No checking DCs yet</div></td></tr>
               ) : sorted.map(d => (
                 <tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/checking-dc/${d.id}`)}>
-                  <td style={{ fontWeight: 600, color: 'var(--navy)' }}>{d.dcNumber}{dcSubline(d) && <div style={{ fontWeight: 400, fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{dcSubline(d)}</div>}</td>
+                  <td style={{ fontWeight: 600, color: 'var(--navy)' }}>{d.dcNumber}{dcSubline(d) && <div style={{ fontWeight: 400, fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>{dcSubline(d)}</div>}</td>
                   <td>{d.schoolOrderNumber ?? '—'}</td>
                   <td>{d.schoolName ?? '—'}</td>
                   <td>{d.stitchingUnitName}</td>
                   <td>{d.checkDate}</td>
-                  <td style={{ color: d.sentToPersonName ? undefined : 'var(--text-muted)', fontSize: 13 }}>{d.sentToPersonName ?? '—'}</td>
+                  <td style={{ color: d.sentToPersonName ? undefined : 'var(--text-muted)', fontSize: 15 }}>{d.sentToPersonName ?? '—'}</td>
                   <td><span className={`badge ${statusBadge(d.status)}`}>{d.status}</span></td>
                   <td onClick={e => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
                     {d.status === 'DRAFT' && (

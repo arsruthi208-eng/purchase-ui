@@ -719,10 +719,10 @@ export default function Cutting() {
                 <tr><td colSpan={6}><div className="empty-state">No cutting orders yet</div></td></tr>
               ) : sorted.map(o => (
                 <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/cutting/${o.id}`)}>
-                  <td style={{ fontWeight: 600, color: 'var(--navy)' }}>{o.cuttingNumber}{(dcSubline(o) || (!o.schoolOrderId || o.notes === 'SAMPLES')) && <div style={{ fontWeight: 400, fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{!o.schoolOrderId || o.notes === 'SAMPLES' ? 'SAMPLES' : dcSubline(o)}</div>}</td>
+                  <td style={{ fontWeight: 600, color: 'var(--navy)' }}>{o.cuttingNumber}{(dcSubline(o) || (!o.schoolOrderId || o.notes === 'SAMPLES')) && <div style={{ fontWeight: 400, fontSize: 14, color: 'var(--text-muted)', marginTop: 2 }}>{!o.schoolOrderId || o.notes === 'SAMPLES' ? 'SAMPLES' : dcSubline(o)}</div>}</td>
                   <td>{o.schoolName}</td>
                   <td>{o.cuttingDate}</td>
-                  <td style={{ color: o.sentToPersonName ? undefined : 'var(--text-muted)', fontSize: 13 }}>{o.sentToPersonName ?? '—'}</td>
+                  <td style={{ color: o.sentToPersonName ? undefined : 'var(--text-muted)', fontSize: 15 }}>{o.sentToPersonName ?? '—'}</td>
                   <td style={{ textAlign: 'right' }}>{o.items?.length ?? 0}</td>
                   <td><span className={`badge ${statusBadge(o.status)}`}>{o.status}</span></td>
                   <td onClick={e => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>

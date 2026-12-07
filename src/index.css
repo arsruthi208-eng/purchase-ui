@@ -42,8 +42,8 @@ body {
 
 /* Table */
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 10px 14px; background: var(--off-white); border-bottom: 1px solid var(--border); }
-td { padding: 11px 14px; border-bottom: 1px solid var(--border); color: var(--text-main); }
+th { text-align: left; font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 10px 14px; background: var(--off-white); border-bottom: 1px solid var(--border); }
+td { font-size: 15px; padding: 11px 14px; border-bottom: 1px solid var(--border); color: var(--text-main); }
 tr:last-child td { border-bottom: none; }
 tr:hover td { background: #f0f4fb; }
 
