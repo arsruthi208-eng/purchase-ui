@@ -9,6 +9,9 @@ import { fabricsApi } from '../api/fabrics'
 import { shortUnit, sharedUnitSuffix } from './units'
 import { downloadAsImage } from './downloadAsImage'
 
+/** Documents with more table rows than this switch to the compact print layout */
+const DENSE_ROWS = 22
+
 const COMPANY_TAGLINE = 'Manufacturer of SCHOOL, COLLEGE, SPORTS &amp; INDUSTRIAL UNIFORMS.'
 const COMPANY_ADDRESS = '3/190, Mettupalayam road, Negamam, Sathyamangalam'
 
@@ -56,6 +59,8 @@ function buildHtml(opts: {
   bodyHtml: string
 }): string {
   const { title, dcType, dcNumber, logoDataUrl, summaryFields, statsHtml, bodyHtml } = opts
+  // Long documents get a compact layout so they stay as short as possible
+  const dense = (bodyHtml.match(/<tr>/g) ?? []).length > DENSE_ROWS
   const logoHtml = logoDataUrl
     ? `<img src="${logoDataUrl}" class="logo" alt="Apple Uniformm">`
     : ''
@@ -70,9 +75,10 @@ function buildHtml(opts: {
 <meta charset="UTF-8">
 <title>${title}</title>
 <style>
-  @page { size: A4 portrait; margin: 0; }
+  @page { size: A4 portrait; margin: 12mm 10mm; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #111; background: #fff; padding: 10mm 12mm; }
+  @media print { body { padding: 0; } }
 
   /* ── header ── */
   .hdr { text-align: center; padding-bottom: 8px; border-bottom: 2px solid #1b7a3d; margin-bottom: 10px; }
@@ -111,6 +117,27 @@ function buildHtml(opts: {
   .ctr { text-align: center; }
   tfoot td { background: #e8f5e9; font-weight: 700; border-top: 2px solid #1b7a3d; }
 
+  /* ── pagination: rows flow to page 2+, header repeats, totals shown once ── */
+  thead { display: table-header-group; }
+  tfoot { display: table-row-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  .section-title { break-after: avoid; page-break-after: avoid; }
+  .hdr, .dc-banner, .summary, .stats { break-inside: avoid; }
+  .footer { break-inside: avoid; page-break-inside: avoid; }
+
+  /* ── dense layout for long documents (> DENSE_ROWS rows) ── */
+  body.dense { font-size: 11px; }
+  body.dense .logo { height: 48px; }
+  body.dense .hdr { padding-bottom: 4px; margin-bottom: 6px; }
+  body.dense .summary { padding: 6px 0; gap: 6px 20px; margin-bottom: 6px; }
+  body.dense .stats { margin-bottom: 6px; }
+  body.dense .stat { padding: 4px; }
+  body.dense .stat-val { font-size: 14px; }
+  body.dense table { font-size: 10.5px; }
+  body.dense th, body.dense td { padding: 3px 6px; }
+  body.dense .footer { margin-top: 28px; }
+  body.dense .sign-space { height: 36px; }
+
   /* ── footer ── */
   .footer { margin-top: 56px; display: flex; justify-content: flex-end; }
   .sign-block { text-align: center; border: 1px solid #94a3b8; border-radius: 6px; padding: 10px 28px 8px; min-width: 210px; }
@@ -123,7 +150,7 @@ function buildHtml(opts: {
   }
 </style>
 </head>
-<body>
+<body${dense ? ' class="dense"' : ''}>
   <div class="hdr">
     ${logoHtml}
     <div class="tagline">${COMPANY_TAGLINE}</div>
@@ -604,55 +631,68 @@ export async function downloadCheckingDcAsImage(doc: CheckingDc): Promise<void> 
 
 async function buildStageGrnHtml(doc: StageGrn): Promise<string> {
   const logo = await getLogoDataUrl()
-  const sent = doc.items.reduce((s, i) => s + i.sentQty, 0)
-  const rec  = doc.items.reduce((s, i) => s + i.receivedQty, 0)
-  const rej  = doc.items.reduce((s, i) => s + i.rejectedQty, 0)
-  const prev = doc.items.reduce((s, i) => s + i.previousQty, 0)
-  const pend = sent - prev - rec - rej
+  const fmt = (n: number) => n.toLocaleString('en-IN')
+
+  const itemRows = doc.items.map((it, i) => `<tr>
+    <td class="ctr">${i + 1}</td>
+    <td style="font-weight:600">${esc(it.styleName)}</td>
+    <td class="ctr">${esc(it.gender)}</td>
+    <td class="ctr">${esc(it.standard)}</td>
+    <td class="num">${fmt(it.sentQty)}</td>
+    <td class="num" style="font-weight:700">${fmt(it.receivedQty)}</td>
+    <td class="num">${fmt(it.rejectedQty)}</td>
+    <td class="num" style="font-weight:700">${fmt(it.pendingQty)}</td>
+  </tr>`).join('')
+
+  const receiptRows = doc.items.flatMap(it => it.receipts.map(r => ({ it, r })))
+    .sort((a, b) => a.r.receivedDate.localeCompare(b.r.receivedDate))
+    .map(({ it, r }, i) => `<tr>
+      <td class="ctr">${i + 1}</td>
+      <td class="ctr">${fmtDate(r.receivedDate)}</td>
+      <td>${esc(`${it.styleName} · ${it.gender} · ${it.standard}`)}</td>
+      <td class="num">${fmt(r.receivedQty)}</td>
+      <td class="num">${fmt(r.rejectedQty)}</td>
+      <td>${esc(r.notes ?? '')}</td>
+    </tr>`).join('')
 
   const bodyHtml = `
-    <div class="section-title">Received Garments</div>
+    <div class="section-title">Items</div>
     <table>
       <thead><tr>
         <th class="ctr" style="width:32px">#</th>
         <th>Style</th><th class="ctr">Gender</th><th class="ctr">Standard</th>
-        <th class="num">Sent</th><th class="num">Earlier</th><th class="num">Received</th><th class="num">Rejected</th><th class="num">Pending</th>
+        <th class="num">Sent</th><th class="num">Received</th><th class="num">Rejected</th><th class="num">Pending</th>
       </tr></thead>
-      <tbody>
-        ${doc.items.map((it, i) => `<tr>
-          <td class="ctr">${i + 1}</td>
-          <td style="font-weight:600">${esc(it.styleName)}</td>
-          <td class="ctr">${esc(it.gender)}</td>
-          <td class="ctr">${esc(it.standard)}</td>
-          <td class="num">${it.sentQty.toLocaleString('en-IN')}</td>
-          <td class="num">${it.previousQty.toLocaleString('en-IN')}</td>
-          <td class="num" style="font-weight:700">${it.receivedQty.toLocaleString('en-IN')}</td>
-          <td class="num">${it.rejectedQty.toLocaleString('en-IN')}</td>
-          <td class="num">${it.pendingQty.toLocaleString('en-IN')}</td>
-        </tr>`).join('')}
-      </tbody>
+      <tbody>${itemRows}</tbody>
       <tfoot><tr>
         <td colspan="4" class="num">TOTAL</td>
-        <td class="num">${sent.toLocaleString('en-IN')}</td>
-        <td class="num">${prev.toLocaleString('en-IN')}</td>
-        <td class="num">${rec.toLocaleString('en-IN')}</td>
-        <td class="num">${rej.toLocaleString('en-IN')}</td>
-        <td class="num">${pend.toLocaleString('en-IN')}</td>
+        <td class="num">${fmt(doc.totalSent)}</td>
+        <td class="num">${fmt(doc.totalReceived)}</td>
+        <td class="num">${fmt(doc.totalRejected)}</td>
+        <td class="num">${fmt(doc.totalPending)}</td>
       </tr></tfoot>
-    </table>`
+    </table>
+    <div class="section-title" style="margin-top:18px">Receipt History</div>
+    ${receiptRows ? `<table>
+      <thead><tr>
+        <th class="ctr" style="width:32px">#</th><th class="ctr">Date</th><th>Item</th>
+        <th class="num">Received</th><th class="num">Rejected</th><th>Notes</th>
+      </tr></thead>
+      <tbody>${receiptRows}</tbody>
+    </table>` : '<div style="font-size:11px;color:#666">No receipts recorded yet.</div>'}`
 
   return buildHtml({
     title: `${doc.grnNumber} GRN`, dcType: 'STAGE GRN', dcNumber: doc.grnNumber, logoDataUrl: logo,
     summaryFields: [
-      { label: 'GRN Number',    value: esc(doc.grnNumber) },
-      { label: 'Received Date', value: fmtDate(doc.receivedDate) },
-      { label: 'Source',        value: esc(`${doc.sourceLabel || doc.sourceType} ${doc.sourceDcNumber ?? ''}`.trim()) },
-      { label: 'School',        value: esc(doc.schoolName) },
-      { label: 'Sales Order',   value: esc(doc.schoolOrderNumber) },
-      { label: 'Status',        value: esc(doc.status) },
+      { label: 'GRN Number',  value: esc(doc.grnNumber) },
+      { label: 'GRN Date',    value: fmtDate(doc.receivedDate) },
+      { label: 'Source',      value: esc(`${doc.sourceLabel || doc.sourceType} ${doc.sourceDcNumber ?? ''}`.trim()) },
+      { label: 'School',      value: esc(doc.schoolName) },
+      { label: 'Sales Order', value: esc(doc.schoolOrderNumber) },
+      { label: 'Status',      value: esc(doc.status) },
     ],
-    statsHtml: statHtml('Sent', sent.toLocaleString('en-IN')) + statHtml('Received', rec.toLocaleString('en-IN')) +
-               statHtml('Rejected', rej.toLocaleString('en-IN')) + statHtml('Pending', pend.toLocaleString('en-IN')),
+    statsHtml: statHtml('Sent', fmt(doc.totalSent)) + statHtml('Received', fmt(doc.totalReceived)) +
+               statHtml('Rejected', fmt(doc.totalRejected)) + statHtml('Pending', fmt(doc.totalPending)),
     bodyHtml,
   })
 }

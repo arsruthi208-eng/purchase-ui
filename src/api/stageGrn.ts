@@ -1,5 +1,13 @@
 import { api } from './client'
 
+export interface StageGrnReceipt {
+  id: string
+  receivedDate: string
+  receivedQty: number
+  rejectedQty: number
+  notes?: string
+}
+
 export interface StageGrnItem {
   id: string
   styleName: string
@@ -8,8 +16,8 @@ export interface StageGrnItem {
   sentQty: number
   receivedQty: number
   rejectedQty: number
-  previousQty: number
   pendingQty: number
+  receipts: StageGrnReceipt[]
 }
 
 export interface StageGrn {
@@ -23,32 +31,25 @@ export interface StageGrn {
   schoolOrderNumber?: string
   receivedDate: string
   notes?: string
-  status: string
+  status: 'OPEN' | 'CLOSED' | string
+  totalSent: number
+  totalReceived: number
+  totalRejected: number
+  totalPending: number
+  fullyReceived: boolean
   items: StageGrnItem[]
 }
 
 export interface CreateStageGrnRequest {
   sourceType: string
   sourceId: string
-  schoolId?: string
-  schoolOrderId?: string
   receivedDate: string
   notes?: string
-  items: {
-    styleId: string
-    gender: string
-    standard: string
-    sentQty: number
-    receivedQty: number
-    rejectedQty?: number
-    notes?: string
-  }[]
 }
 
-export interface UpdateStageGrnRequest {
+export interface AddReceiptsRequest {
   receivedDate: string
-  notes?: string
-  items: { id: string; receivedQty: number; rejectedQty: number }[]
+  lines: { itemId: string; receivedQty: number; rejectedQty: number; notes?: string }[]
 }
 
 export interface DcConfirmedSummary {
@@ -69,8 +70,6 @@ export interface DcItemSummary {
   gender: string
   standard: string
   sentQty: number
-  alreadyQty: number
-  pendingQty: number
 }
 
 export const stageGrnApi = {
@@ -80,7 +79,8 @@ export const stageGrnApi = {
   sourceItems: (sourceType: string, dcId: string) =>
     api.get<DcItemSummary[]>(`/api/v1/stage-grn/sources/${sourceType}/${dcId}/items`).then(r => r.data),
   create: (data: CreateStageGrnRequest) => api.post<StageGrn>('/api/v1/stage-grn', data).then(r => r.data),
-  update: (id: string, data: UpdateStageGrnRequest) => api.patch<StageGrn>(`/api/v1/stage-grn/${id}`, data).then(r => r.data),
-  confirm: (id: string) => api.post<StageGrn>(`/api/v1/stage-grn/${id}/confirm`).then(r => r.data),
+  addReceipts: (id: string, data: AddReceiptsRequest) => api.post<StageGrn>(`/api/v1/stage-grn/${id}/receipts`, data).then(r => r.data),
+  deleteReceipt: (id: string, receiptId: string) => api.delete<StageGrn>(`/api/v1/stage-grn/${id}/receipts/${receiptId}`).then(r => r.data),
+  close: (id: string) => api.post<StageGrn>(`/api/v1/stage-grn/${id}/close`).then(r => r.data),
   delete: (id: string) => api.delete(`/api/v1/stage-grn/${id}`),
 }

@@ -6,6 +6,7 @@ import {
   stageGrnApi,
   type StageGrn,
   type CreateStageGrnRequest,
+  type DcItemSummary,
   type DcSourceInfo,
 } from '../api/stageGrn'
 import { useApiList } from '../hooks/useApiData'
@@ -13,7 +14,6 @@ import { Modal, FormError, FormActions, statusBadge, today, LoadError, FilterBar
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 
-type Item = CreateStageGrnRequest['items'][0] & { styleName?: string; alreadyQty: number; pendingQty: number }
 
 export default function StageGrnPage() {
   const navigate = useNavigate()
@@ -31,7 +31,7 @@ export default function StageGrnPage() {
   const [sourceId, setSourceId] = useState('')
   const [receivedDate, setReceivedDate] = useState(today())
   const [notes, setNotes] = useState('')
-  const [items, setItems] = useState<Item[]>([])
+  const [items, setItems] = useState<DcItemSummary[]>([])
   const [loadingItems, setLoadingItems] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -97,20 +97,7 @@ export default function StageGrnPage() {
     if (!id) { setItems([]); return }
     setLoadingItems(true)
     try {
-      const lines = await stageGrnApi.sourceItems(type, id)
-      // Received starts at 0 — type what was physically counted. Sent = DC qty,
-      // Already = booked in earlier GRNs of this DC, Pending = what can still be received.
-      setItems(lines.map(it => ({
-        styleId: it.styleId,
-        styleName: it.styleName,
-        gender: it.gender,
-        standard: it.standard,
-        sentQty: it.sentQty,
-        alreadyQty: it.alreadyQty,
-        pendingQty: it.pendingQty,
-        receivedQty: 0,
-        rejectedQty: 0,
-      })))
+      setItems(await stageGrnApi.sourceItems(type, id))
     } catch (e: any) {
       setItems([])
       showError('Load DC Items Failed', e.message)
@@ -119,44 +106,15 @@ export default function StageGrnPage() {
     }
   }
 
-  const updateItem = (idx: number, patch: Partial<Item>) =>
-    setItems(prev => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)))
-
-  const removeItem = (idx: number) =>
-    setItems(prev => prev.filter((_, i) => i !== idx))
-
   const save = async () => {
     if (!sourceType || !sourceId) { setError('Select a source DC'); return }
-    if (items.length === 0) { setError('Add at least one item'); return }
-    const over = items.filter(it => it.receivedQty + (it.rejectedQty ?? 0) > it.pendingQty)
-    if (over.length > 0) {
-      showError('Quantity Exceeds Pending',
-        `${over.length} line(s) have received + rejected more than the pending qty of the DC. Pending = Sent − already received.`)
-      return
-    }
-    if (!items.some(it => it.receivedQty + (it.rejectedQty ?? 0) > 0)) {
-      setError('Enter the received (or rejected) quantity for at least one line'); return
-    }
     setSaving(true); setError('')
     try {
-      const payload: CreateStageGrnRequest = {
-        sourceType,
-        sourceId,
-        receivedDate,
-        notes: notes || undefined,
-        items: items.map(({ styleName, alreadyQty, pendingQty, ...rest }) => rest),
-      }
-      await stageGrnApi.create(payload)
-      setShowForm(false); load()
-    } catch (e: any) { setError(e.message) } finally { setSaving(false) }
-  }
-
-  const confirmGrn = (id: string) => {
-    showConfirm(
-      'Confirm Stage GRN',
-      'This will record garment receipt from the stitching unit. This cannot be undone.',
-      async () => { try { await stageGrnApi.confirm(id); load() } catch (e: any) { isForbiddenError(e) ? showError('Access Denied', PERMISSION_DENIED_MSG) : showError('Confirm Failed', e.message) } }
-    )
+      const payload: CreateStageGrnRequest = { sourceType, sourceId, receivedDate, notes: notes || undefined }
+      const created = await stageGrnApi.create(payload)
+      setShowForm(false)
+      navigate(`/stage-grn/${created.id}`)
+    } catch (e: any) { setError(e.response?.data?.message ?? e.message) } finally { setSaving(false) }
   }
 
   const deleteGrn = (r: StageGrn, e: React.MouseEvent) => {
@@ -180,13 +138,13 @@ export default function StageGrnPage() {
       <div className="page-header">
         <div>
           <div className="page-title">Stage GRN</div>
-          <div className="page-subtitle">Receiving — garments back from production DCs</div>
+          <div className="page-subtitle">One GRN per DC — add receipt lines as garments come back, close when fully received</div>
         </div>
         <button className="btn btn-primary" onClick={openCreate}><Plus size={16} />New Stage GRN</button>
       </div>
 
       {showForm && (
-        <Modal title="New Stage GRN" onClose={() => setShowForm(false)} width={820}>
+        <Modal title="New Stage GRN" onClose={() => setShowForm(false)} width={700}>
           <FormError message={error} />
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
@@ -210,7 +168,7 @@ export default function StageGrnPage() {
               />
             </div>
             <div className="form-group">
-              <label>Received Date *</label>
+              <label>GRN Date *</label>
               <input type="date" value={receivedDate} onChange={e => setReceivedDate(e.target.value)} />
             </div>
           </div>
@@ -221,58 +179,30 @@ export default function StageGrnPage() {
           </div>
 
           <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
-            Items
+            Sent from DC
             <span style={{ fontWeight: 400, color: 'var(--text-muted)', marginLeft: 8, fontSize: 12 }}>
-              Sent comes from the DC — enter what you physically received now
+              Saved as OPEN. Add receipt lines on the GRN as garments come back.
             </span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 0.8fr 0.9fr 1fr 1fr 0.9fr auto', gap: 6, marginBottom: 4 }}>
-            {['Style', 'Gender', 'Standard', 'Sent', 'Already', 'Received now', 'Rejected', 'Pending', ''].map(h => (
-              <div key={h} style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{h}</div>
-            ))}
-          </div>
-
-          <div style={{ maxHeight: 280, overflowY: 'auto', paddingRight: 4 }}>
-            {loadingItems && (
-              <div style={{ color: 'var(--text-muted)', fontSize: 13, padding: '8px 0' }}>Loading items…</div>
-            )}
+          <div style={{ maxHeight: 280, overflowY: 'auto' }}>
+            {loadingItems && <div style={{ color: 'var(--text-muted)', fontSize: 13, padding: '8px 0' }}>Loading items…</div>}
             {!loadingItems && items.length === 0 && (
-              <div style={{ color: 'var(--text-muted)', fontSize: 13, padding: '8px 0' }}>
-                Select a source DC above to auto-fill items.
-              </div>
+              <div style={{ color: 'var(--text-muted)', fontSize: 13, padding: '8px 0' }}>Select a source DC above to see its sent quantities.</div>
             )}
-            {items.map((item, idx) => (
-              <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 0.8fr 0.9fr 1fr 1fr 0.9fr auto', gap: 6, marginBottom: 6, alignItems: 'center' }}>
-                <div style={{
-                  padding: '5px 10px', background: 'var(--bg-secondary)', borderRadius: 5,
-                  fontSize: 13, fontWeight: 600, color: 'var(--navy)', border: '1px solid var(--border)',
-                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                }}>
-                  {item.styleName || item.styleId}
-                </div>
-                <input value={item.gender} readOnly style={{ background: 'var(--bg-secondary)', fontSize: 12 }} />
-                <input value={item.standard} readOnly style={{ background: 'var(--bg-secondary)', fontSize: 12 }} />
-                <input value={item.sentQty} readOnly style={{ background: 'var(--bg-secondary)', fontSize: 12, textAlign: 'right' }} />
-                <input value={item.alreadyQty} readOnly style={{ background: 'var(--bg-secondary)', fontSize: 12, textAlign: 'right' }} />
-                <input
-                  type="number" min={0} max={item.pendingQty}
-                  value={item.receivedQty}
-                  onChange={e => updateItem(idx, { receivedQty: Number(e.target.value) })}
-                />
-                <input
-                  type="number" min={0}
-                  value={item.rejectedQty ?? 0}
-                  onChange={e => updateItem(idx, { rejectedQty: Number(e.target.value) })}
-                />
-                <input readOnly style={{ background: 'var(--bg-secondary)', fontSize: 12, textAlign: 'right', fontWeight: 700,
-                  color: item.pendingQty - item.receivedQty - (item.rejectedQty ?? 0) > 0 ? '#d97706' : '#16a34a' }}
-                  value={item.pendingQty - item.receivedQty - (item.rejectedQty ?? 0)} />
-                <button className="btn-icon" style={{ color: '#dc2626' }} onClick={() => removeItem(idx)}>
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))}
+            {items.length > 0 && (
+              <table>
+                <thead><tr><th>Style</th><th>Gender</th><th>Standard</th><th style={{ textAlign: 'right' }}>Sent</th></tr></thead>
+                <tbody>
+                  {items.map((it, i) => (
+                    <tr key={i}>
+                      <td style={{ fontWeight: 600 }}>{it.styleName}</td><td>{it.gender}</td><td>{it.standard}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>{it.sentQty.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
 
           <FormActions onCancel={() => setShowForm(false)} onSave={save} saving={saving} />
@@ -283,7 +213,7 @@ export default function StageGrnPage() {
         <FilterBar
           filters={[
             { label: 'Source', options: sourceTypeOptions.map(s => ({ value: s, label: s })), value: sourceFilter, onChange: setSourceFilter, allLabel: 'All sources' },
-            { label: 'Status', options: [{ value: 'DRAFT', label: 'Draft' }, { value: 'CONFIRMED', label: 'Confirmed' }], value: statusFilter, onChange: setStatusFilter, allLabel: 'All statuses' },
+            { label: 'Status', options: [{ value: 'OPEN', label: 'Open' }, { value: 'CLOSED', label: 'Closed' }], value: statusFilter, onChange: setStatusFilter, allLabel: 'All statuses' },
           ]}
           search={{ placeholder: 'GRN #, DC number, school…', value: search, onChange: setSearch }}
           count={filtered.length} countLabel="GRNs"
@@ -298,14 +228,17 @@ export default function StageGrnPage() {
                 <th>Source Type</th>
                 <th>Source DC</th>
                 <th>School</th>
+                <th style={{ textAlign: 'right' }}>Sent</th>
+                <th style={{ textAlign: 'right' }}>Received</th>
+                <th style={{ textAlign: 'right' }}>Pending</th>
                 <SortableTh label="Date" desc={sortDesc} onToggle={() => setSortDesc(p => !p)} />
                 <th>Status</th>
-                <th style={{ width: 120 }}></th>
+                <th style={{ width: 50 }}></th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={7}><div className="empty-state">No stage GRNs match the current filters</div></td></tr>
+                <tr><td colSpan={10}><div className="empty-state">No stage GRNs match the current filters</div></td></tr>
               ) : sorted.map(r => (
                 <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/stage-grn/${r.id}`)}>
                   <td style={{ fontWeight: 600, color: 'var(--navy)' }}>{r.grnNumber}</td>
@@ -314,18 +247,18 @@ export default function StageGrnPage() {
                     {r.sourceDcNumber || '—'}
                   </td>
                   <td>{r.schoolName ?? '—'}</td>
+                  <td style={{ textAlign: 'right' }}>{r.totalSent.toLocaleString()}</td>
+                  <td style={{ textAlign: 'right' }}>{r.totalReceived.toLocaleString()}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 600, color: r.totalPending > 0 ? '#d97706' : '#16a34a' }}>{r.totalPending.toLocaleString()}</td>
                   <td>{r.receivedDate}</td>
                   <td><span className={`badge ${statusBadge(r.status)}`}>{r.status}</span></td>
                   <td onClick={e => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
-                    {r.status === 'DRAFT' && (
-                      <button className="btn btn-sm btn-secondary" onClick={() => confirmGrn(r.id)}>Confirm</button>
-                    )}
-                    {r.status === 'DRAFT' ? (
-                      <button className="btn-icon" title="Delete draft" style={{ color: '#dc2626', marginLeft: 6 }} onClick={e => deleteGrn(r, e)}>
+                    {r.status === 'OPEN' && r.totalReceived + r.totalRejected === 0 ? (
+                      <button className="btn-icon" title="Delete GRN" style={{ color: '#dc2626' }} onClick={e => deleteGrn(r, e)}>
                         <Trash2 size={14} />
                       </button>
                     ) : (
-                      <Trash2 size={14} style={{ color: '#d1d5db', marginLeft: 6, verticalAlign: 'middle' }} aria-label="Cannot delete — already confirmed" />
+                      <Trash2 size={14} style={{ color: '#d1d5db', verticalAlign: 'middle' }} aria-label="Cannot delete — has receipts or is closed" />
                     )}
                   </td>
                 </tr>
