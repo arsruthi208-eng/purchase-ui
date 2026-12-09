@@ -13,7 +13,7 @@ import { Modal, FormError, FormActions, statusBadge, today, LoadError, FilterBar
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 
-type Item = CreateStageGrnRequest['items'][0] & { styleName?: string }
+type Item = CreateStageGrnRequest['items'][0] & { styleName?: string; alreadyQty: number; pendingQty: number }
 
 export default function StageGrnPage() {
   const navigate = useNavigate()
@@ -98,21 +98,17 @@ export default function StageGrnPage() {
     setLoadingItems(true)
     try {
       const lines = await stageGrnApi.sourceItems(type, id)
-      // One line per style+gender+standard (merge any per-size rows from older DCs)
-      const grouped = new Map<string, typeof lines[number]>()
-      lines.forEach(it => {
-        const key = `${it.styleId}|${it.gender}|${it.standard}`
-        const g = grouped.get(key)
-        if (g) grouped.set(key, { ...g, sentQty: g.sentQty + it.sentQty })
-        else grouped.set(key, { ...it })
-      })
-      setItems(Array.from(grouped.values()).map(it => ({
+      // Received starts at 0 — type what was physically counted. Sent = DC qty,
+      // Already = booked in earlier GRNs of this DC, Pending = what can still be received.
+      setItems(lines.map(it => ({
         styleId: it.styleId,
         styleName: it.styleName,
         gender: it.gender,
         standard: it.standard,
         sentQty: it.sentQty,
-        receivedQty: it.sentQty,
+        alreadyQty: it.alreadyQty,
+        pendingQty: it.pendingQty,
+        receivedQty: 0,
         rejectedQty: 0,
       })))
     } catch (e: any) {
@@ -132,14 +128,14 @@ export default function StageGrnPage() {
   const save = async () => {
     if (!sourceType || !sourceId) { setError('Select a source DC'); return }
     if (items.length === 0) { setError('Add at least one item'); return }
-    const overReceived = items.filter(it => it.receivedQty > it.sentQty)
-    if (overReceived.length > 0) {
-      showError(
-        'Received Qty Exceeds Sent Qty',
-        `${overReceived.length} item(s) have received quantity greater than sent quantity. ` +
-        `Received qty cannot be more than what was originally sent.`
-      )
+    const over = items.filter(it => it.receivedQty + (it.rejectedQty ?? 0) > it.pendingQty)
+    if (over.length > 0) {
+      showError('Quantity Exceeds Pending',
+        `${over.length} line(s) have received + rejected more than the pending qty of the DC. Pending = Sent − already received.`)
       return
+    }
+    if (!items.some(it => it.receivedQty + (it.rejectedQty ?? 0) > 0)) {
+      setError('Enter the received (or rejected) quantity for at least one line'); return
     }
     setSaving(true); setError('')
     try {
@@ -148,7 +144,7 @@ export default function StageGrnPage() {
         sourceId,
         receivedDate,
         notes: notes || undefined,
-        items,
+        items: items.map(({ styleName, alreadyQty, pendingQty, ...rest }) => rest),
       }
       await stageGrnApi.create(payload)
       setShowForm(false); load()
@@ -190,7 +186,7 @@ export default function StageGrnPage() {
       </div>
 
       {showForm && (
-        <Modal title="New Stage GRN" onClose={() => setShowForm(false)} width={700}>
+        <Modal title="New Stage GRN" onClose={() => setShowForm(false)} width={820}>
           <FormError message={error} />
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
@@ -227,12 +223,12 @@ export default function StageGrnPage() {
           <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
             Items
             <span style={{ fontWeight: 400, color: 'var(--text-muted)', marginLeft: 8, fontSize: 12 }}>
-              Auto-filled from source DC — adjust received qty as needed
+              Sent comes from the DC — enter what you physically received now
             </span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr auto', gap: 6, marginBottom: 4 }}>
-            {['Style', 'Gender', 'Standard', 'Sent', 'Received', 'Rejected', ''].map(h => (
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 0.8fr 0.9fr 1fr 1fr 0.9fr auto', gap: 6, marginBottom: 4 }}>
+            {['Style', 'Gender', 'Standard', 'Sent', 'Already', 'Received now', 'Rejected', 'Pending', ''].map(h => (
               <div key={h} style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{h}</div>
             ))}
           </div>
@@ -247,7 +243,7 @@ export default function StageGrnPage() {
               </div>
             )}
             {items.map((item, idx) => (
-              <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr auto', gap: 6, marginBottom: 6, alignItems: 'center' }}>
+              <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 0.8fr 0.9fr 1fr 1fr 0.9fr auto', gap: 6, marginBottom: 6, alignItems: 'center' }}>
                 <div style={{
                   padding: '5px 10px', background: 'var(--bg-secondary)', borderRadius: 5,
                   fontSize: 13, fontWeight: 600, color: 'var(--navy)', border: '1px solid var(--border)',
@@ -258,8 +254,9 @@ export default function StageGrnPage() {
                 <input value={item.gender} readOnly style={{ background: 'var(--bg-secondary)', fontSize: 12 }} />
                 <input value={item.standard} readOnly style={{ background: 'var(--bg-secondary)', fontSize: 12 }} />
                 <input value={item.sentQty} readOnly style={{ background: 'var(--bg-secondary)', fontSize: 12, textAlign: 'right' }} />
+                <input value={item.alreadyQty} readOnly style={{ background: 'var(--bg-secondary)', fontSize: 12, textAlign: 'right' }} />
                 <input
-                  type="number" min={0} max={item.sentQty}
+                  type="number" min={0} max={item.pendingQty}
                   value={item.receivedQty}
                   onChange={e => updateItem(idx, { receivedQty: Number(e.target.value) })}
                 />
@@ -268,6 +265,9 @@ export default function StageGrnPage() {
                   value={item.rejectedQty ?? 0}
                   onChange={e => updateItem(idx, { rejectedQty: Number(e.target.value) })}
                 />
+                <input readOnly style={{ background: 'var(--bg-secondary)', fontSize: 12, textAlign: 'right', fontWeight: 700,
+                  color: item.pendingQty - item.receivedQty - (item.rejectedQty ?? 0) > 0 ? '#d97706' : '#16a34a' }}
+                  value={item.pendingQty - item.receivedQty - (item.rejectedQty ?? 0)} />
                 <button className="btn-icon" style={{ color: '#dc2626' }} onClick={() => removeItem(idx)}>
                   <Trash2 size={14} />
                 </button>

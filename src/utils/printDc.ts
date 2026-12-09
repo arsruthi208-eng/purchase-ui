@@ -4,6 +4,7 @@ import type { StitchingDc } from '../api/stitchingDc'
 import type { IroningDc } from '../api/ironingDc'
 import type { CheckingDc } from '../api/checkingDc'
 import type { UnitDc, AccessoryDc } from '../api/unitDc'
+import type { StageGrn } from '../api/stageGrn'
 import { fabricsApi } from '../api/fabrics'
 import { shortUnit, sharedUnitSuffix } from './units'
 import { downloadAsImage } from './downloadAsImage'
@@ -335,6 +336,7 @@ async function buildUnitDcHtml(doc: UnitDc): Promise<string> {
       { label: 'DC Number',      value: esc(doc.dcNumber) },
       { label: 'Delivery Date',  value: fmtDate(doc.deliveryDate) },
       { label: 'Stitching Unit', value: esc(doc.stitchingUnitName) },
+      { label: 'School',         value: esc(doc.schoolName) },
       { label: 'Cutting #',      value: esc(doc.cuttingNumber) },
       { label: 'Status',         value: esc(doc.status) },
       { label: 'Received By',    value: esc(doc.sentToPersonName) },
@@ -390,6 +392,7 @@ async function buildAccessoryDcHtml(doc: AccessoryDc): Promise<string> {
       { label: 'DC Number',      value: esc(doc.dcNumber) },
       { label: 'Delivery Date',  value: fmtDate(doc.deliveryDate) },
       { label: 'Stitching Unit', value: esc(doc.stitchingUnitName) },
+      { label: 'School',         value: esc(doc.schoolName) },
       { label: 'Sales Order',    value: esc(doc.schoolOrderNumber) },
       { label: 'Status',         value: esc(doc.status) },
       { label: 'Received By',    value: esc(doc.sentToPersonName) },
@@ -595,4 +598,69 @@ export async function printCheckingDc(doc: CheckingDc): Promise<void> {
 
 export async function downloadCheckingDcAsImage(doc: CheckingDc): Promise<void> {
   await downloadAsImage(doc.dcNumber, await buildCheckingDcHtml(doc))
+}
+
+// ─── Stage GRN ───────────────────────────────────────────────────────────────
+
+async function buildStageGrnHtml(doc: StageGrn): Promise<string> {
+  const logo = await getLogoDataUrl()
+  const sent = doc.items.reduce((s, i) => s + i.sentQty, 0)
+  const rec  = doc.items.reduce((s, i) => s + i.receivedQty, 0)
+  const rej  = doc.items.reduce((s, i) => s + i.rejectedQty, 0)
+  const prev = doc.items.reduce((s, i) => s + i.previousQty, 0)
+  const pend = sent - prev - rec - rej
+
+  const bodyHtml = `
+    <div class="section-title">Received Garments</div>
+    <table>
+      <thead><tr>
+        <th class="ctr" style="width:32px">#</th>
+        <th>Style</th><th class="ctr">Gender</th><th class="ctr">Standard</th>
+        <th class="num">Sent</th><th class="num">Earlier</th><th class="num">Received</th><th class="num">Rejected</th><th class="num">Pending</th>
+      </tr></thead>
+      <tbody>
+        ${doc.items.map((it, i) => `<tr>
+          <td class="ctr">${i + 1}</td>
+          <td style="font-weight:600">${esc(it.styleName)}</td>
+          <td class="ctr">${esc(it.gender)}</td>
+          <td class="ctr">${esc(it.standard)}</td>
+          <td class="num">${it.sentQty.toLocaleString('en-IN')}</td>
+          <td class="num">${it.previousQty.toLocaleString('en-IN')}</td>
+          <td class="num" style="font-weight:700">${it.receivedQty.toLocaleString('en-IN')}</td>
+          <td class="num">${it.rejectedQty.toLocaleString('en-IN')}</td>
+          <td class="num">${it.pendingQty.toLocaleString('en-IN')}</td>
+        </tr>`).join('')}
+      </tbody>
+      <tfoot><tr>
+        <td colspan="4" class="num">TOTAL</td>
+        <td class="num">${sent.toLocaleString('en-IN')}</td>
+        <td class="num">${prev.toLocaleString('en-IN')}</td>
+        <td class="num">${rec.toLocaleString('en-IN')}</td>
+        <td class="num">${rej.toLocaleString('en-IN')}</td>
+        <td class="num">${pend.toLocaleString('en-IN')}</td>
+      </tr></tfoot>
+    </table>`
+
+  return buildHtml({
+    title: `${doc.grnNumber} GRN`, dcType: 'STAGE GRN', dcNumber: doc.grnNumber, logoDataUrl: logo,
+    summaryFields: [
+      { label: 'GRN Number',    value: esc(doc.grnNumber) },
+      { label: 'Received Date', value: fmtDate(doc.receivedDate) },
+      { label: 'Source',        value: esc(`${doc.sourceLabel || doc.sourceType} ${doc.sourceDcNumber ?? ''}`.trim()) },
+      { label: 'School',        value: esc(doc.schoolName) },
+      { label: 'Sales Order',   value: esc(doc.schoolOrderNumber) },
+      { label: 'Status',        value: esc(doc.status) },
+    ],
+    statsHtml: statHtml('Sent', sent.toLocaleString('en-IN')) + statHtml('Received', rec.toLocaleString('en-IN')) +
+               statHtml('Rejected', rej.toLocaleString('en-IN')) + statHtml('Pending', pend.toLocaleString('en-IN')),
+    bodyHtml,
+  })
+}
+
+export async function printStageGrn(doc: StageGrn): Promise<void> {
+  openPrint(await buildStageGrnHtml(doc))
+}
+
+export async function downloadStageGrnAsImage(doc: StageGrn): Promise<void> {
+  await downloadAsImage(doc.grnNumber, await buildStageGrnHtml(doc))
 }

@@ -7,6 +7,7 @@ export interface UnitDc {
   orderListLabel?: string
   orderSubject?: string
   stitchingUnitName: string
+  schoolName?: string
   deliveryDate: string
   status: string
   sentToPersonName?: string
@@ -19,6 +20,7 @@ export interface AccessoryDc {
   stitchingUnitName: string
   schoolOrderId?: string
   schoolOrderNumber?: string
+  schoolName?: string
   orderListLabel?: string
   orderSubject?: string
   deliveryDate: string

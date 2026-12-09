@@ -8,6 +8,8 @@ export interface StageGrnItem {
   sentQty: number
   receivedQty: number
   rejectedQty: number
+  previousQty: number
+  pendingQty: number
 }
 
 export interface StageGrn {
@@ -43,6 +45,12 @@ export interface CreateStageGrnRequest {
   }[]
 }
 
+export interface UpdateStageGrnRequest {
+  receivedDate: string
+  notes?: string
+  items: { id: string; receivedQty: number; rejectedQty: number }[]
+}
+
 export interface DcConfirmedSummary {
   id: string
   dcNumber: string
@@ -61,6 +69,8 @@ export interface DcItemSummary {
   gender: string
   standard: string
   sentQty: number
+  alreadyQty: number
+  pendingQty: number
 }
 
 export const stageGrnApi = {
@@ -70,6 +80,7 @@ export const stageGrnApi = {
   sourceItems: (sourceType: string, dcId: string) =>
     api.get<DcItemSummary[]>(`/api/v1/stage-grn/sources/${sourceType}/${dcId}/items`).then(r => r.data),
   create: (data: CreateStageGrnRequest) => api.post<StageGrn>('/api/v1/stage-grn', data).then(r => r.data),
+  update: (id: string, data: UpdateStageGrnRequest) => api.patch<StageGrn>(`/api/v1/stage-grn/${id}`, data).then(r => r.data),
   confirm: (id: string) => api.post<StageGrn>(`/api/v1/stage-grn/${id}/confirm`).then(r => r.data),
   delete: (id: string) => api.delete(`/api/v1/stage-grn/${id}`),
 }
