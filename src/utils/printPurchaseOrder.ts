@@ -8,9 +8,6 @@ const COMPANY_ADDRESS = `
   3/190-A, Akkarai Negamam II Cross, Konamoolai (Po), Mettupalayam Road, Sathyamangalam,<br>
   Erode Dt., Pincode: 638 402<br>
 `;
-const DEFAULT_DELIVERY =
-  `Apple Uniformm, ${COMPANY_ADDRESS}`
-
 /** Convert the imported logo asset to a base64 data-URL so it works in isolated print windows */
 async function getLogoDataUrl(): Promise<string> {
   return new Promise(resolve => {
@@ -85,11 +82,10 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
   const isAcc = po.poKind === 'ACCESSORY'
   const nItems = Math.max(po.items.length, 1)
   // Row density: the more lines, the tighter the rows, so terms + signatures always stay on the sheet
-  const accRowH = nItems <= 1 ? 118 : nItems === 2 ? 96 : nItems <= 4 ? 76 : nItems <= 6 ? 52 : nItems <= 8 ? 40 : nItems <= 12 ? 30 : 24
-  const accPadV = nItems <= 6 ? 14 : nItems <= 8 ? 8 : nItems <= 12 ? 4 : 2
+  const accRowH = nItems <= 2 ? 44 : nItems <= 6 ? 34 : nItems <= 12 ? 28 : 24
+  const accPadV = nItems <= 6 ? 6 : nItems <= 12 ? 4 : 2
   const accFont = nItems <= 8 ? 13 : nItems <= 12 ? 12 : 11
   const dense = nItems > 8
-  const veryDense = nItems > 16   // beyond this we let the sheet flow onto a second page
   const totalOrdered = po.items.reduce((s, i) => s + i.orderedQuantity, 0)
 
   const fmtN = (n: number) => n.toLocaleString('en-IN')
@@ -171,19 +167,7 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
   </table>`
 
   const termsHtml = isAcc
-    ? `<div class="col">
-        <ol>
-          <li>Quality and specification of accessories must match the approved sample before bulk supply.</li>
-          <li>Goods are subject to inspection at our premises upon receipt.</li>
-          <li>Delivery must be completed on or before the required delivery date.</li>
-        </ol>
-      </div>
-      <div class="col">
-        <ol start="4">
-          <li>Defective or rejected material must be replaced at the supplier’s cost.</li>
-          <li>Invoice and delivery challan must quote this P.O. number.</li>
-        </ol>
-      </div>`
+    ? ''
     : `<div class="col">
         <ol>
           <li>Shade and quality of fabric must be approved before starting bulk production.</li>
@@ -222,7 +206,6 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
   <style>
     @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { overflow: hidden; }
     body {
       font-family: Arial, Helvetica, sans-serif;
       font-size: 12.5px;
@@ -234,11 +217,9 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
     td, th { vertical-align: middle; }
 
     .sheet {
-      height: 281mm;
-      max-height: 281mm;
+      min-height: 281mm;
       display: flex;
       flex-direction: column;
-      overflow: hidden;
     }
 
     .hdr {
@@ -312,41 +293,36 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
       background: #c8e6c9; text-align: left; font-size: 11.5px;
     }
     .items-tbl td { border: 1px solid #bbb; padding: 6px 6px; font-weight: 600; }
-    .item-row td { height: 48px; padding: 12px 8px; font-size: 13px; }
-    .sku { font-size: 11px; color: #555; margin-top: 4px; }
+    .item-row td { height: 30px; padding: 5px 8px; font-size: 13px; }
+    .sku { font-size: 11px; color: #555; margin-top: 2px; }
     .total-row td { font-weight: 700; background: #f5f5f5; padding: 7px 8px; font-size: 12.5px; }
 
-    .acc-sheet .items-tbl { flex: 1; }
     .acc-sheet .acc-items { table-layout: fixed; width: 100%; }
     .acc-sheet .acc-items col { width: 14.2857%; }
     .acc-sheet .acc-items th,
     .acc-sheet .acc-items td {
       width: 14.2857%;
-      padding: 10px 8px;
+      padding: 6px 8px;
       word-wrap: break-word;
       overflow-wrap: anywhere;
     }
     .acc-sheet .acc-items th { text-align: center; }
     .acc-sheet .acc-items .item-row td { height: ${accRowH}px; padding: ${accPadV}px 8px; font-size: ${accFont}px; line-height: 1.2; }
     .acc-sheet .acc-items .sku { margin-top: ${dense ? 1 : 4}px; font-size: ${dense ? 9.5 : 11}px; }
-    .acc-sheet .acc-items th { padding: ${dense ? 5 : 10}px 8px; }
-    .acc-sheet .info-tbl td { padding: ${dense ? 4 : 11}px 12px; ${dense ? 'font-size: 11.5px;' : ''} }
-    .acc-sheet .meta-line { padding: 5px 0; }
-    .acc-sheet .sig-space { height: ${dense ? 36 : 58}px; }
-    .acc-sheet .sig-img { height: ${dense ? 36 : 52}px; }
-    .acc-sheet .terms-cols li { margin-bottom: ${dense ? 2 : 7}px; line-height: ${dense ? 1.3 : 1.55}; ${dense ? 'font-size: 10.5px;' : ''} }
-    .acc-sheet .terms-box { padding: ${dense ? '14px 12px 6px' : '18px 12px 12px'}; margin-top: ${dense ? 8 : 12}px; }
-    .acc-sheet .meta-line { padding: ${dense ? 2 : 5}px 0; }
-    ${veryDense ? '.sheet { height: auto !important; max-height: none !important; overflow: visible !important; } html, body { overflow: visible !important; }' : ''}
+    .acc-sheet .acc-items th { padding: ${dense ? 4 : 6}px 8px; }
+    .acc-sheet .info-tbl td { padding: ${dense ? 4 : 6}px 12px; ${dense ? 'font-size: 11.5px;' : ''} }
+    .acc-sheet .sig-space { height: ${dense ? 36 : 44}px; }
+    .acc-sheet .sig-img { height: ${dense ? 36 : 44}px; }
+    .acc-sheet .meta-line { padding: ${dense ? 2 : 3}px 0; }
 
     .info-tbl { margin-bottom: 8px; font-size: 12.5px; flex-shrink: 0; }
-    .info-tbl td { border: 1px solid #bbb; padding: 7px 10px; font-weight: 600; }
+    .info-tbl td { border: 1px solid #bbb; padding: 6px 10px; font-weight: 600; }
     .info-lbl { font-weight: 700; background: #f5f5f5; width: 210px; }
 
     .swatch {
       border: 2px dashed #888;
-      flex: 0 0 160px;
-      height: 160px;
+      flex: 0 0 100px;
+      height: 100px;
       margin-bottom: 8px;
       display: flex;
       align-items: center;
@@ -391,6 +367,7 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
     }
     .terms-cols li { margin-bottom: 4px; }
 
+    .info-tbl, .swatch, .terms-box { break-inside: avoid; page-break-inside: avoid; }
     .sig-row {
       display: flex;
       border: 1px solid #7eb6d9;
@@ -408,7 +385,7 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
     .sig + .sig { border-left: 1px solid #7eb6d9; }
     .sig-role { font-weight: 800; font-size: 12px; color: #1b5e20; margin-bottom: 4px; }
     .sig-img { height: 52px; max-width: 100%; object-fit: contain; display: block; margin: 2px 0 4px; }
-    .sig-space { height: 52px; }
+    .sig-space { height: 44px; }
     .sig-rule { border-top: 1.5px solid #2a6aa3; margin-top: 4px; }
     .sig-name { padding-top: 4px; font-size: 12px; font-weight: 700; line-height: 1.3; }
     .sig-date { font-size: 10.5px; color: #64748b; margin-top: 1px; }
@@ -416,8 +393,6 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
 
     @media print {
       @page { size: A4 portrait; margin: 8mm; }
-      html, body { overflow: hidden; }
-      .sheet { height: 281mm; max-height: 281mm; }
       body { padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
   </style>
@@ -458,10 +433,6 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
         <td>${deliveryDate}</td>
       </tr>
       <tr>
-        <td class="info-lbl">Delivery Address</td>
-        <td>${po.deliveryAddress || DEFAULT_DELIVERY}</td>
-      </tr>
-      <tr>
         <td class="info-lbl">Shipping / Transport Details</td>
         <td>${dash(po.transportDetails || po.shippingAddress)}</td>
       </tr>
@@ -474,12 +445,12 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
 
   ${isAcc ? '' : '<div class="swatch">FABRIC SAMPLE / SWATCH — Attach fabric swatch here</div>'}
 
-  <div class="terms-box">
+  ${isAcc ? '' : `<div class="terms-box">
     <div class="terms-tab">Terms &amp; Conditions</div>
     <div class="terms-cols">
       ${termsHtml}
     </div>
-  </div>
+  </div>`}
 
   ${buildSigRow(po)}
   </div>
