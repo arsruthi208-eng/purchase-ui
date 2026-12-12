@@ -241,9 +241,9 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
     }
     .c-row { display: flex; align-items: flex-start; gap: 8px; }
     .ico { width: 13px; height: 13px; flex-shrink: 0; margin-top: 1px; }
+    .right-col { flex-shrink: 0; align-self: flex-start; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 13px; font-weight: 700; color: #222; }
     .gst {
       flex-shrink: 0;
-      align-self: flex-start;
       border: 1px solid #a8d5b5;
       background: linear-gradient(90deg, #d0f0da 0, #eefff2 18%, #fff 40%);
       color: #1b5e20;
@@ -258,7 +258,7 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
       display: flex;
       align-items: center;
       gap: 10px;
-      margin: 12px 0 10px;
+      margin: 6px 0 6px;
       flex-shrink: 0;
     }
     .title-row::before, .title-row::after {
@@ -280,7 +280,9 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
 
     .meta-wrap { display: flex; border: 1px solid #bdbdbd; margin-bottom: 8px; flex-shrink: 0; }
     .meta-box { flex: 1; padding: 7px 12px; }
-    .meta-box:first-child { flex: 0 0 32%; }
+    .meta-box:first-child { flex: 0 0 auto; }
+    .meta-box:first-child .meta-lbl { min-width: 0; }
+    .meta-box + .meta-box { flex: 1; }
     .meta-box + .meta-box { border-left: 1px solid #bdbdbd; }
     .meta-line { display: flex; gap: 8px; padding: 3px 0; font-size: 12.5px; }
     .meta-lbl { font-weight: 700; min-width: 168px; color: #222; }
@@ -404,10 +406,12 @@ function buildPoHtml(po: PoDetail, logoDataUrl: string): string {
     <div class="vdiv"></div>
     <div class="contact">
       <div class="c-row">${icoPin}<span class="bold">${COMPANY_ADDRESS}</span></div>
+    </div>
+    <div class="right-col">
+      <div class="gst">GST No : ${COMPANY_GST}</div>
       <div class="c-row">${icoMail}<span class="bold">appleuniformm@gmail.com</span></div>
       <div class="c-row">${icoWeb}<span class="bold">www.appleuniformm.com</span></div>
     </div>
-    <div class="gst">GST No : ${COMPANY_GST}</div>
   </div>
 
   <div class="title-row"><span class="t-pill">${isAcc ? 'ACCESSORIES PURCHASE ORDER' : 'FABRIC PURCHASE ORDER'}</span></div>
