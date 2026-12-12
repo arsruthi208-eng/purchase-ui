@@ -230,7 +230,8 @@ export default function StageGrnPage() {
                 <th>School</th>
                 <th style={{ textAlign: 'right' }}>Sent</th>
                 <th style={{ textAlign: 'right' }}>Received</th>
-                <th style={{ textAlign: 'right' }}>Pending</th>
+                <th style={{ textAlign: 'right' }}>Rejected</th>
+                <th style={{ textAlign: 'right' }}>Balance</th>
                 <SortableTh label="Date" desc={sortDesc} onToggle={() => setSortDesc(p => !p)} />
                 <th>Status</th>
                 <th style={{ width: 50 }}></th>
@@ -238,7 +239,7 @@ export default function StageGrnPage() {
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={10}><div className="empty-state">No stage GRNs match the current filters</div></td></tr>
+                <tr><td colSpan={11}><div className="empty-state">No stage GRNs match the current filters</div></td></tr>
               ) : sorted.map(r => (
                 <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/stage-grn/${r.id}`)}>
                   <td style={{ fontWeight: 600, color: 'var(--navy)' }}>{r.grnNumber}</td>
@@ -249,6 +250,7 @@ export default function StageGrnPage() {
                   <td>{r.schoolName ?? '—'}</td>
                   <td style={{ textAlign: 'right' }}>{r.totalSent.toLocaleString()}</td>
                   <td style={{ textAlign: 'right' }}>{r.totalReceived.toLocaleString()}</td>
+                  <td style={{ textAlign: 'right', color: r.totalRejected > 0 ? '#dc2626' : undefined }}>{r.totalRejected.toLocaleString()}</td>
                   <td style={{ textAlign: 'right', fontWeight: 600, color: r.totalPending > 0 ? '#d97706' : '#16a34a' }}>{r.totalPending.toLocaleString()}</td>
                   <td>{r.receivedDate}</td>
                   <td><span className={`badge ${statusBadge(r.status)}`}>{r.status}</span></td>

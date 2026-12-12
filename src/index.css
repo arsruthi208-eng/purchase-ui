@@ -117,3 +117,44 @@ label { display: block; font-weight: 500; font-size: 13px; color: var(--text-mai
 
 /* Print layout is handled via a self-contained popup window (src/utils/printPurchaseOrder.ts).
    No @media print rules needed here. */
+
+/* ── Stage GRN receipt screen ─────────────────────────────── */
+.sg-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 14px; }
+.sg-tile { background: var(--white); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px; border-top: 4px solid var(--border); }
+.sg-tile .t-label { font-size: 15px; font-weight: 700; color: var(--text-main); }
+.sg-tile .t-value { font-size: 30px; font-weight: 700; margin: 2px 0; }
+.sg-tile .t-help { font-size: 13px; color: var(--text-muted); }
+.sg-tile.sent { border-top-color: var(--navy); } .sg-tile.sent .t-value { color: var(--navy); }
+.sg-tile.ok { border-top-color: var(--success); } .sg-tile.ok .t-value { color: var(--success); }
+.sg-tile.rej { border-top-color: var(--danger); } .sg-tile.rej .t-value { color: var(--danger); }
+.sg-tile.bal { border-top-color: var(--warning); } .sg-tile.bal .t-value { color: var(--warning); }
+.sg-tile.bal.done { border-top-color: var(--success); } .sg-tile.bal.done .t-value { color: var(--success); }
+.sg-progress { height: 12px; background: #e5e9f3; border-radius: 6px; overflow: hidden; display: flex; }
+.sg-progress .ok { background: var(--success); } .sg-progress .rej { background: var(--danger); }
+.sg-meta { display: flex; flex-wrap: wrap; gap: 6px 28px; font-size: 15px; color: var(--text-main); margin-bottom: 14px; }
+.sg-meta span b { color: var(--text-muted); font-weight: 500; margin-right: 6px; }
+.sg-section { background: var(--white); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 20px; overflow: hidden; }
+.sg-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; font-size: 17px; font-weight: 700; }
+.sg-section.entry { border: 2px solid var(--navy-light); }
+.sg-section.entry .sg-section-head { background: #e8eefb; color: var(--navy); }
+.sg-section.history .sg-section-head { background: var(--off-white); color: var(--text-main); }
+.sg-section-head label { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 0; font-weight: 600; }
+.sg-section-head input[type=date] { font-size: 16px; padding: 8px 10px; }
+.sg-card { padding: 16px 20px; border-top: 1px solid var(--border); }
+.sg-card-title { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+.sg-card-line { font-size: 15px; color: var(--text-muted); margin-bottom: 12px; }
+.sg-card-line b { color: var(--text-main); }
+.sg-fields { display: grid; grid-template-columns: 170px 170px 1fr 190px; gap: 14px; align-items: end; }
+.sg-fields label { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.sg-fields input { width: 100%; height: 46px; font-size: 18px; padding: 6px 12px; }
+.sg-fields input.txt { font-size: 15px; }
+.sg-after { height: 46px; display: flex; align-items: center; font-size: 15px; font-weight: 700; }
+.sg-after.warn { color: var(--warning); } .sg-after.good { color: var(--success); } .sg-after.bad { color: var(--danger); }
+.sg-fill { margin-top: 8px; font-size: 14px; background: none; border: none; color: var(--navy-hover); text-decoration: underline; cursor: pointer; padding: 0; }
+.sg-complete { padding: 14px 20px; border-top: 1px solid var(--border); color: var(--success); font-weight: 600; font-size: 15px; }
+.sg-day { padding: 12px 20px; font-weight: 700; font-size: 15px; background: #f9fafd; border-top: 1px solid var(--border); }
+.sg-big-btn { padding: 12px 26px; font-size: 16px; font-weight: 600; }
+.sg-pill { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 13px; font-weight: 700; }
+.sg-pill.good { background: #dcfce7; color: #166534; } .sg-pill.warn { background: #fef3c7; color: #92400e; } .sg-pill.bad { background: #fee2e2; color: #991b1b; }
+.sg-table th { font-size: 13px; } .sg-table td { font-size: 15px; }
+@media (max-width: 900px) { .sg-tiles { grid-template-columns: 1fr 1fr; } .sg-fields { grid-template-columns: 1fr 1fr; } }
