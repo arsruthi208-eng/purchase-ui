@@ -28,6 +28,8 @@ import StitchingDc from './pages/StitchingDc'
 import StitchingDcDetail from './pages/StitchingDcDetail'
 import IroningDc from './pages/IroningDc'
 import IroningDcDetail from './pages/IroningDcDetail'
+import ProcessDc from './pages/ProcessDc'
+import ProcessDcDetail from './pages/ProcessDcDetail'
 import CheckingDc from './pages/CheckingDc'
 import CheckingDcDetail from './pages/CheckingDcDetail'
 import Packing from './pages/Packing'
@@ -81,6 +83,8 @@ export default function App() {
               <Route path="stitching-dc/:id" element={<StitchingDcDetail />} />
               <Route path="ironing-dc" element={<IroningDc />} />
               <Route path="ironing-dc/:id" element={<IroningDcDetail />} />
+              <Route path="process-dc/:slug" element={<ProcessDc />} />
+              <Route path="process-dc/:slug/:id" element={<ProcessDcDetail />} />
               <Route path="checking-dc" element={<CheckingDc />} />
               <Route path="checking-dc/:id" element={<CheckingDcDetail />} />
               <Route path="packing" element={<Packing />} />

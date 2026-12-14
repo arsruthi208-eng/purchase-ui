@@ -2,6 +2,7 @@ import logoSrc from '../assets/apple-uniformm-logo.png'
 import type { CuttingOrder } from '../api/cutting'
 import type { StitchingDc } from '../api/stitchingDc'
 import type { IroningDc } from '../api/ironingDc'
+import { processTypeBySlug, PROCESS_TYPES, type ProcessDc } from '../api/processDc'
 import type { CheckingDc } from '../api/checkingDc'
 import type { UnitDc, AccessoryDc } from '../api/unitDc'
 import type { StageGrn } from '../api/stageGrn'
@@ -571,6 +572,59 @@ export async function printIroningDc(doc: IroningDc): Promise<void> {
 
 export async function downloadIroningDcAsImage(doc: IroningDc): Promise<void> {
   await downloadAsImage(doc.dcNumber, await buildIroningDcHtml(doc))
+}
+
+// ─── Process DC (Power Table / Fusing / Patti Ironing) ───────────────────────
+
+async function buildProcessDcHtml(doc: ProcessDc): Promise<string> {
+  const logo = await getLogoDataUrl()
+  const totalQty = doc.items.reduce((s, i) => s + i.quantity, 0)
+  const label = (PROCESS_TYPES.find(p => p.type === doc.processType) ?? processTypeBySlug('power-table'))!.label
+
+  const bodyHtml = `
+    <div class="section-title">Garment Lines</div>
+    <table>
+      <thead><tr>
+        <th class="ctr" style="width:32px">#</th>
+        <th>Style</th><th class="ctr">Gender</th><th class="ctr">Standard</th>
+        <th class="num">Quantity</th>
+      </tr></thead>
+      <tbody>
+        ${doc.items.map((it, i) => `<tr>
+          <td class="ctr">${i + 1}</td>
+          <td style="font-weight:600">${esc(it.styleName)}</td>
+          <td class="ctr">${esc(it.gender)}</td>
+          <td class="ctr">${esc(it.standard)}</td>
+          <td class="num" style="font-weight:700">${it.quantity.toLocaleString('en-IN')}</td>
+        </tr>`).join('')}
+      </tbody>
+      <tfoot><tr>
+        <td colspan="4" class="num">TOTAL</td>
+        <td class="num">${totalQty.toLocaleString('en-IN')} pcs</td>
+      </tr></tfoot>
+    </table>`
+
+  return buildHtml({
+    title: `${doc.dcNumber} DC`, dcType: `${label.toUpperCase()} DC`, dcNumber: doc.dcNumber, logoDataUrl: logo,
+    summaryFields: [
+      { label: 'DC Number',   value: esc(doc.dcNumber) },
+      { label: 'Date',        value: fmtDate(doc.deliveryDate) },
+      { label: 'School',      value: esc(doc.schoolName) },
+      { label: 'Sales Order', value: esc(doc.schoolOrderNumber) },
+      { label: 'Status',      value: esc(doc.status) },
+      { label: 'Received By', value: esc(doc.sentToPersonName) },
+    ],
+    statsHtml: statHtml('Lines', String(doc.items.length)) + statHtml('Total Pieces', totalQty.toLocaleString('en-IN')),
+    bodyHtml,
+  })
+}
+
+export async function printProcessDc(doc: ProcessDc): Promise<void> {
+  openPrint(await buildProcessDcHtml(doc))
+}
+
+export async function downloadProcessDcAsImage(doc: ProcessDc): Promise<void> {
+  await downloadAsImage(doc.dcNumber, await buildProcessDcHtml(doc))
 }
 
 // ─── Checking DC ─────────────────────────────────────────────────────────────

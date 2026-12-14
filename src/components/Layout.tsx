@@ -41,6 +41,12 @@ const ALL_NAV: NavItem[] = [
     roles: ['ADMIN','STOCK_INCHARGE','PACKING_INCHARGE'] },
   { to: '/checking-dc', icon: ClipboardList, label: 'Checking DC',   color: '#0f766e',
     roles: ['ADMIN','STOCK_INCHARGE','PACKING_INCHARGE'] },
+  { to: '/process-dc/power-table',   icon: Factory,       label: 'Power Table DC',   color: '#4338ca',
+    roles: ['ADMIN','STOCK_INCHARGE','PACKING_INCHARGE'] },
+  { to: '/process-dc/fusing',         icon: Layers,        label: 'Fusing DC',        color: '#9333ea',
+    roles: ['ADMIN','STOCK_INCHARGE','PACKING_INCHARGE'] },
+  { to: '/process-dc/patti-ironing',  icon: Printer,       label: 'Patti Ironing DC', color: '#be185d',
+    roles: ['ADMIN','STOCK_INCHARGE','PACKING_INCHARGE'] },
   { to: '/stage-grn',   icon: ClipboardList, label: 'Stage GRN',     color: '#0891b2',
     roles: ['ADMIN','STOCK_INCHARGE','PACKING_INCHARGE'] },
 
