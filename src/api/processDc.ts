@@ -37,6 +37,8 @@ export interface ProcessDc {
   schoolName?: string
   schoolOrderId: string
   schoolOrderNumber?: string
+  unitDcId?: string
+  unitDcNumber?: string
   deliveryDate: string
   status: string
   sentToPersonName?: string
@@ -45,7 +47,9 @@ export interface ProcessDc {
 }
 
 export interface CreateProcessDcRequest {
-  schoolOrderId: string
+  /** Preferred: school, sales order and lines are inherited from this Unit DC. */
+  unitDcId?: string
+  schoolOrderId?: string
   deliveryDate: string
   sentToPersonName?: string
   notes?: string

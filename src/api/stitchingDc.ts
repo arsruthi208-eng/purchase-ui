@@ -6,6 +6,8 @@ export interface StitchingDc {
   stitchingUnitName: string
   cuttingOrderId?: string
   cuttingOrderNumber?: string
+  unitDcId?: string
+  unitDcNumber?: string
   schoolName?: string
   schoolOrderId?: string
   schoolOrderNumber?: string
@@ -19,7 +21,9 @@ export interface StitchingDc {
 }
 
 export interface CreateStitchingDcRequest {
-  stitchingUnitId: string
+  /** Preferred: unit, school, sales order and lines are inherited from this Unit DC. */
+  unitDcId?: string
+  stitchingUnitId?: string
   cuttingOrderId?: string
   schoolId?: string
   schoolOrderId?: string

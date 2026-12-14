@@ -7,6 +7,8 @@ export interface CheckingDc {
   schoolName?: string
   schoolOrderId?: string
   schoolOrderNumber?: string
+  unitDcId?: string
+  unitDcNumber?: string
   orderListLabel?: string
   orderSubject?: string
   checkDate: string
@@ -16,8 +18,10 @@ export interface CheckingDc {
 }
 
 export interface CreateCheckingDcRequest {
-  stitchingUnitId: string
-  schoolOrderId: string
+  /** Preferred: unit, school, sales order and lines are inherited from this Unit DC. */
+  unitDcId?: string
+  stitchingUnitId?: string
+  schoolOrderId?: string
   checkDate: string
   notes?: string
   sentToPersonName?: string

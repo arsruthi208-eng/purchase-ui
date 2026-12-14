@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { dcSubline } from '../utils/dcSubline'
-import { summarizeItems } from '../utils/orderSummary'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Trash2 } from '../icons'
-import { SearchableSelect } from '../components/ui/SearchableSelect'
 import { stitchingDcApi, type StitchingDc, type CreateStitchingDcRequest } from '../api/stitchingDc'
 import { stitchingUnitsApi, type StitchingUnit } from '../api/stitchingUnits'
-import { cuttingApi, type CuttingOrder } from '../api/cutting'
+import type { UnitDc } from '../api/unitDc'
+import { UnitDcPicker } from '../components/UnitDcPicker'
 import { useApiList } from '../hooks/useApiData'
 import { Modal, FormError, FormActions, statusBadge, today, LoadError, FilterBar, SortableTh } from '../components/ui'
 import { useAlertDialog } from '../hooks/useAlertDialog'
@@ -22,15 +21,10 @@ export default function KajaButtonDc() {
   const [search, setSearch] = useState('')
 
   const { data: units }    = useApiList<StitchingUnit>(() => stitchingUnitsApi.list())
-  const { data: cuttings } = useApiList<CuttingOrder>(() => cuttingApi.list())
-
-  // Only confirmed cutting orders
-  const confirmedCuttings = cuttings.filter(c => c.status === 'CONFIRMED')
 
   const [showForm, setShowForm] = useState(false)
-  const [cuttingOrderId, setCuttingOrderId] = useState('')
-  const [selectedCutting, setSelectedCutting] = useState<CuttingOrder | null>(null)
-  const [stitchingUnitId, setStitchingUnitId] = useState('')
+  const [unitDcId, setUnitDcId] = useState('')
+  const [selectedUnitDc, setSelectedUnitDc] = useState<UnitDc | null>(null)
   const [deliveryDate, setDeliveryDate] = useState(today())
   const [notes, setNotes] = useState('')
   const [sentToPersonName, setSentToPersonName] = useState('')
@@ -50,9 +44,8 @@ export default function KajaButtonDc() {
   useEffect(load, [])
 
   const openCreate = () => {
-    setCuttingOrderId('')
-    setSelectedCutting(null)
-    setStitchingUnitId(units[0]?.id ?? '')
+    setUnitDcId('')
+    setSelectedUnitDc(null)
     setDeliveryDate(today())
     setNotes('')
     setSentToPersonName('')
@@ -60,30 +53,19 @@ export default function KajaButtonDc() {
     setShowForm(true)
   }
 
-  // When cutting order changes, load its detail
-  const onCuttingChange = async (id: string) => {
-    setCuttingOrderId(id)
-    if (!id) { setSelectedCutting(null); return }
-    try {
-      const detail = await cuttingApi.getById(id)
-      setSelectedCutting(detail)
-    } catch {
-      setSelectedCutting(null)
-    }
+  // Unit, school, sales order and lines are inherited from the chosen Unit DC (draft or confirmed)
+  const onUnitDcChange = (dc: UnitDc | null) => {
+    setUnitDcId(dc?.id ?? '')
+    setSelectedUnitDc(dc)
   }
 
   const save = async () => {
-    if (!stitchingUnitId || !deliveryDate) {
-      setError('Stitching unit and date are required'); return
-    }
-    if (!cuttingOrderId) {
-      setError('Select a cutting order'); return
-    }
+    if (!unitDcId) { setError('Unit DC is required'); return }
+    if (!deliveryDate) { setError('Date is required'); return }
     setSaving(true); setError('')
     try {
       const payload: CreateStitchingDcRequest = {
-        stitchingUnitId,
-        cuttingOrderId,
+        unitDcId,
         deliveryDate,
         notes: notes || undefined,
         sentToPersonName: sentToPersonName || undefined,
@@ -120,7 +102,7 @@ export default function KajaButtonDc() {
     if (unitFilter && r.stitchingUnitName !== unitFilter) return false
     if (search) {
       const q = search.toLowerCase()
-      if (!(r.dcNumber.toLowerCase().includes(q) || (r.cuttingOrderNumber ?? '').toLowerCase().includes(q) || (r.schoolName ?? '').toLowerCase().includes(q))) return false
+      if (!(r.dcNumber.toLowerCase().includes(q) || (r.unitDcNumber ?? r.cuttingOrderNumber ?? '').toLowerCase().includes(q) || (r.schoolName ?? '').toLowerCase().includes(q))) return false
     }
     return true
   })
@@ -154,22 +136,16 @@ export default function KajaButtonDc() {
           {/* Row 1: Cutting Order + Stitching Unit */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
             <div className="form-group">
-              <label>Cutting Order *</label>
-              <SearchableSelect
-                value={cuttingOrderId}
-                onChange={onCuttingChange}
-                placeholder="Select cutting order"
-                options={confirmedCuttings.map(c => ({ value: c.id, label: `${c.cuttingNumber} — ${c.schoolName}`, sublabel: [c.schoolOrderNumber, summarizeItems(c.items)].filter(Boolean).join(' · ') }))}
-              />
+              <label>Unit DC *</label>
+              <UnitDcPicker value={unitDcId} onChange={onUnitDcChange} />
             </div>
             <div className="form-group">
-              <label>Stitching Unit *</label>
-              <SearchableSelect
-                value={stitchingUnitId}
-                onChange={setStitchingUnitId}
-                placeholder="Select unit"
-                options={units.map(u => ({ value: u.id, label: u.unitName }))}
-              />
+              <label>Stitching Unit</label>
+              <div style={{ padding: '8px 10px', borderRadius: 6, background: 'var(--bg)', border: '1px solid var(--border)', fontSize: 14, fontWeight: 500 }}>
+                {selectedUnitDc
+                  ? <>{selectedUnitDc.stitchingUnitName}<span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 6 }}>from unit DC</span></>
+                  : <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>Select a unit DC</span>}
+              </div>
             </div>
           </div>
 
@@ -193,18 +169,18 @@ export default function KajaButtonDc() {
           {/* Items — auto-filled from cutting order */}
           <div style={{ marginBottom: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontWeight: 600, fontSize: 13 }}>Items</span>
-            {selectedCutting && (
+            {selectedUnitDc && (
               <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                Auto-filled from {selectedCutting.cuttingNumber}
+                Auto-filled from {selectedUnitDc.dcNumber}
               </span>
             )}
           </div>
 
-          {!cuttingOrderId ? (
+          {!unitDcId ? (
             <div style={{ padding: '12px', background: '#f8fafc', borderRadius: 6, fontSize: 13, color: 'var(--text-muted)', border: '1px dashed var(--border)', marginBottom: 16 }}>
-              Select a cutting order above to auto-fill items.
+              Select a unit DC above to auto-fill items.
             </div>
-          ) : !selectedCutting ? (
+          ) : !selectedUnitDc ? (
             <div style={{ padding: '12px 0', fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>Loading items…</div>
           ) : (
             <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden', marginBottom: 16 }}>
@@ -217,13 +193,13 @@ export default function KajaButtonDc() {
                 </tr>
               </thead>
               <tbody>
-                {Array.from(selectedCutting.items.reduce((m, it) => {
+                {Array.from(selectedUnitDc.items.reduce((m, it) => {
                   const key = `${it.styleId}|${it.gender}|${it.standard}`
                   const g = m.get(key)
                   if (g) g.quantity += it.quantity
                   else m.set(key, { ...it })
                   return m
-                }, new Map<string, typeof selectedCutting.items[number]>()).values()).map((it, i) => (
+                }, new Map<string, typeof selectedUnitDc.items[number]>()).values()).map((it, i) => (
                   <tr key={i} style={{ borderTop: '1px solid var(--border)' }}>
                     <td style={{ padding: '9px 12px', fontWeight: 600, color: 'var(--navy)' }}>{it.styleName}</td>
                     <td style={{ padding: '9px 12px' }}>
@@ -238,7 +214,7 @@ export default function KajaButtonDc() {
                 <tr style={{ background: '#f8fafc', borderTop: '2px solid var(--border)' }}>
                   <td colSpan={3} style={{ padding: '8px 12px', fontWeight: 700, fontSize: 12, color: 'var(--text-muted)' }}>TOTAL</td>
                   <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700, fontSize: 14, color: 'var(--navy)' }}>
-                    {selectedCutting.items.reduce((s, i) => s + i.quantity, 0).toLocaleString()} pcs
+                    {selectedUnitDc.items.reduce((s, i) => s + i.quantity, 0).toLocaleString()} pcs
                   </td>
                 </tr>
               </tfoot>

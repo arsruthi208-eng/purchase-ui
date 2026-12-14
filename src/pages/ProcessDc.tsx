@@ -2,10 +2,9 @@ import { useEffect, useState } from 'react'
 import { dcSubline } from '../utils/dcSubline'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Plus, Trash2 } from '../icons'
-import { SearchableSelect } from '../components/ui/SearchableSelect'
 import { processDcApi, processTypeBySlug, type ProcessDc as ProcessDcDoc, type CreateProcessDcRequest } from '../api/processDc'
-import { schoolOrdersApi, type SchoolOrderSummary, type SchoolOrderDetail } from '../api/schoolOrders'
-import { useApiList } from '../hooks/useApiData'
+import type { UnitDc } from '../api/unitDc'
+import { UnitDcPicker, linesFromUnitDc, styleNameIn } from '../components/UnitDcPicker'
 import { Modal, FormError, FormActions, statusBadge, today, LoadError, FilterBar, SortableTh } from '../components/ui'
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
@@ -28,15 +27,12 @@ function ProcessDcList({ slug, label, dateLabel }: { slug: string; label: string
   const [loadError, setLoadError] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [search, setSearch] = useState('')
-  const { data: schoolOrders } = useApiList<SchoolOrderSummary>(() => schoolOrdersApi.list())
-  const confirmedOrders = schoolOrders.filter(o => o.status === 'CONFIRMED')
 
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<CreateProcessDcRequest>({
-    schoolOrderId: '', deliveryDate: today(), sentToPersonName: undefined, items: [emptyLine()],
+    unitDcId: '', deliveryDate: today(), sentToPersonName: undefined, items: [emptyLine()],
   })
-  const [selectedOrder, setSelectedOrder] = useState<SchoolOrderDetail | null>(null)
-  const [loadingOrder, setLoadingOrder] = useState(false)
+  const [selectedUnitDc, setSelectedUnitDc] = useState<UnitDc | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const { dialog, showError, showConfirm } = useAlertDialog()
@@ -53,34 +49,17 @@ function ProcessDcList({ slug, label, dateLabel }: { slug: string; label: string
   useEffect(load, [slug])
 
   const openCreate = () => {
-    setForm({ schoolOrderId: '', deliveryDate: today(), sentToPersonName: undefined, items: [emptyLine()] })
-    setSelectedOrder(null)
+    setForm({ unitDcId: '', deliveryDate: today(), sentToPersonName: undefined, items: [emptyLine()] })
+    setSelectedUnitDc(null)
     setError('')
     setShowForm(true)
   }
 
-  const onSchoolOrderChange = async (id: string) => {
-    setForm(p => ({ ...p, schoolOrderId: id, items: [emptyLine()] }))
-    setSelectedOrder(null)
-    if (!id) return
-    setLoadingOrder(true)
-    try {
-      const detail = await schoolOrdersApi.getById(id)
-      setSelectedOrder(detail)
-      const grouped = new Map<string, { styleId: string; gender: string; standard: string; quantity: number }>()
-      detail.items.forEach(it => {
-        const key = `${it.styleId}|${it.gender}|${it.standard}`
-        const g = grouped.get(key)
-        if (g) g.quantity += it.quantity
-        else grouped.set(key, { styleId: it.styleId, gender: it.gender, standard: it.standard, quantity: it.quantity })
-      })
-      const autoItems = Array.from(grouped.values())
-      setForm(p => ({ ...p, schoolOrderId: id, items: autoItems.length > 0 ? autoItems : [emptyLine()] }))
-    } catch {
-      showError('Load Failed', 'Could not load school order details.')
-    } finally {
-      setLoadingOrder(false)
-    }
+  // Unit, school, sales order and lines are inherited from the chosen Unit DC (draft or confirmed)
+  const onUnitDcChange = (dc: UnitDc | null) => {
+    setSelectedUnitDc(dc)
+    const auto = dc ? linesFromUnitDc(dc) : []
+    setForm(p => ({ ...p, unitDcId: dc?.id ?? '', items: auto.length > 0 ? auto : [emptyLine()] }))
   }
 
   const updateLine = (idx: number, patch: Partial<Line>) => {
@@ -94,8 +73,8 @@ function ProcessDcList({ slug, label, dateLabel }: { slug: string; label: string
     setForm(p => ({ ...p, items: p.items.filter((_, i) => i !== idx) }))
 
   const save = async () => {
-    if (!form.schoolOrderId || !form.deliveryDate) {
-      setError('School order and date are required'); return
+    if (!form.unitDcId || !form.deliveryDate) {
+      setError('Unit DC and date are required'); return
     }
     if (form.items.some(l => !l.styleId || !l.quantity || l.quantity <= 0)) {
       setError('Each line needs style and quantity greater than 0'); return
@@ -156,24 +135,19 @@ function ProcessDcList({ slug, label, dateLabel }: { slug: string; label: string
           <FormError message={error} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">
-              <label>School Order *</label>
-              <SearchableSelect
-                value={form.schoolOrderId}
-                onChange={onSchoolOrderChange}
-                placeholder="Select school order…"
-                options={confirmedOrders.map(o => ({ value: o.id, label: `${o.orderNumber} — ${o.schoolName}`, sublabel: o.subject }))}
-              />
+              <label>Unit DC *</label>
+              <UnitDcPicker value={form.unitDcId ?? ''} onChange={onUnitDcChange} />
             </div>
             <div className="form-group">
               <label>School</label>
               <div style={{ padding: '8px 10px', borderRadius: 6, background: 'var(--bg)', border: '1px solid var(--border)', fontSize: 14, fontWeight: 500 }}>
-                {selectedOrder ? (
+                {selectedUnitDc ? (
                   <>
-                    {selectedOrder.schoolName}
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 6 }}>from school order</span>
+                    {(selectedUnitDc.schoolName ?? '—')}
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 6 }}>from unit DC</span>
                   </>
                 ) : (
-                  <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>Select a school order</span>
+                  <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>Select a unit DC</span>
                 )}
               </div>
             </div>
@@ -193,18 +167,16 @@ function ProcessDcList({ slug, label, dateLabel }: { slug: string; label: string
 
           <div style={{ marginBottom: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontWeight: 600, fontSize: 13 }}>Items</span>
-            {selectedOrder && (
+            {selectedUnitDc && (
               <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                Auto-filled from {selectedOrder.orderNumber} — qty is editable
+                Auto-filled from {selectedUnitDc.dcNumber} — qty is editable
               </span>
             )}
           </div>
 
-          {loadingOrder ? (
-            <div style={{ padding: '12px 0', fontSize: 13, color: 'var(--text-muted)' }}>Loading school order items…</div>
-          ) : !form.schoolOrderId ? (
+          {!form.unitDcId ? (
             <div style={{ padding: '12px', background: '#f8fafc', borderRadius: 6, fontSize: 13, color: 'var(--text-muted)', border: '1px dashed var(--border)' }}>
-              Select a school order above to auto-fill style, gender, standard, and quantity.
+              Select a unit DC above to auto-fill style, gender, standard, and quantity.
             </div>
           ) : (
             <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden' }}>
@@ -221,7 +193,7 @@ function ProcessDcList({ slug, label, dateLabel }: { slug: string; label: string
                 {form.items.map((line, idx) => (
                   <tr key={idx} style={{ borderTop: '1px solid var(--border)' }}>
                     <td style={{ padding: '8px 12px', fontWeight: 600, color: 'var(--navy)' }}>
-                      {selectedOrder?.items[idx]?.styleName ?? line.styleId}
+                      {styleNameIn(selectedUnitDc, line.styleId)}
                     </td>
                     <td style={{ padding: '8px 12px' }}>
                       <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: '#f1f5f9', fontWeight: 600 }}>{line.gender}</span>
@@ -292,7 +264,7 @@ function ProcessDcList({ slug, label, dateLabel }: { slug: string; label: string
               ) : sorted.map(d => (
                 <tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/process-dc/${slug}/${d.id}`)}>
                   <td style={{ fontWeight: 600, color: 'var(--navy)' }}>{d.dcNumber}{dcSubline({ items: d.items }) && <div style={{ fontWeight: 400, fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>{dcSubline({ items: d.items })}</div>}</td>
-                  <td>{d.schoolOrderNumber ?? '—'}</td>
+                  <td>{d.schoolOrderNumber ?? '—'}{d.unitDcNumber && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Unit DC {d.unitDcNumber}</div>}</td>
                   <td>{d.schoolName ?? '—'}</td>
                   <td>{d.deliveryDate}</td>
                   <td><span className={`badge ${statusBadge(d.status)}`}>{d.status}</span></td>

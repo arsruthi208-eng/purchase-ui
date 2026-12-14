@@ -116,6 +116,7 @@ export default function StitchingDcDetail() {
             ? <div><div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>Delivery Date</div><input type="date" className="form-control" value={editDate} onChange={e => setEditDate(e.target.value)} /></div>
             : <InfoRow label="Delivery Date" value={doc.deliveryDate} />}
           <InfoRow label="Stitching Unit" value={doc.stitchingUnitName} />
+          <InfoRow label="Unit DC"        value={doc.unitDcNumber ?? '—'} />
           <InfoRow label="Cutting Order"  value={doc.cuttingOrderNumber ?? '—'} />
           <InfoRow label="School"         value={doc.schoolName ?? '—'} />
           <InfoRow label="Status"         value={doc.status} />

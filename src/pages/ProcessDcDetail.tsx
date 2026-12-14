@@ -89,6 +89,7 @@ export default function ProcessDcDetail() {
         <div style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: '1fr 1fr', rowGap: 14, columnGap: 40 }}>
           <InfoRow label="DC Number"      value={doc.dcNumber} />
           <InfoRow label="Sales Order"    value={doc.schoolOrderNumber ?? '—'} />
+          <InfoRow label="Unit DC"        value={doc.unitDcNumber ?? '—'} />
           <InfoRow label="School"         value={doc.schoolName ?? '—'} />
           {editing ? <div><div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>Date</div><input type="date" className="form-control" value={editDate} onChange={e => setEditDate(e.target.value)} /></div> : <InfoRow label="Date" value={doc.deliveryDate} />}
           <InfoRow label="Status"         value={doc.status} />
