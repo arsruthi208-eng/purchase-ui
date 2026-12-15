@@ -46,9 +46,10 @@ export function billToRequest(f: BillFormState): GrnBillRequest {
 
 const money = (v: number) => v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-export function GrnBillForm({ value, onChange }: {
+export function GrnBillForm({ value, onChange, qtyLabel = 'Qty (mtrs)' }: {
   value: BillFormState
   onChange: (v: BillFormState) => void
+  qtyLabel?: string
 }) {
   const set = (k: keyof BillFormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     onChange({ ...value, [k]: e.target.value })
@@ -92,7 +93,7 @@ export function GrnBillForm({ value, onChange }: {
       {/* Inputs (left) and live invoice summary (right) */}
       <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr' }}>
         <div style={{ padding: '14px 18px', display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, alignContent: 'start' }}>
-          {field('qty', 'Qty (mtrs)', { step: '0.001' })}
+          {field('qty', qtyLabel, { step: '0.001' })}
           {field('price', 'Price per unit')}
           {field('otherCharges', 'Others (Ins / Packaging)')}
           {field('gst', 'GST Amount')}

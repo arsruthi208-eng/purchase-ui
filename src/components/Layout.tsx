@@ -27,6 +27,10 @@ const ALL_NAV: NavItem[] = [
     roles: ['ADMIN','PURCHASER'] },
   { to: '/grn',                       icon: ClipboardList, label: 'GRN',                        color: '#0284c7',
     roles: ['ADMIN','PURCHASER','STOCK_INCHARGE'] },
+  { to: '/job-orders',                icon: Factory,       label: 'Job Orders',                 color: '#9333ea',
+    roles: ['ADMIN','PURCHASER'] },
+  { to: '/job-order-grns',            icon: ClipboardList, label: 'Job Order GRN',              color: '#be185d',
+    roles: ['ADMIN','PURCHASER'] },
 
   { section: 'Production' },
   { to: '/cutting',     icon: Scissors,      label: 'Cutting DC',    color: '#b45309',

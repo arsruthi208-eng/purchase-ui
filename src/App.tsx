@@ -18,6 +18,10 @@ import PurchaseOrders from './pages/PurchaseOrders'
 import PurchaseOrderDetail from './pages/PurchaseOrderDetail'
 import Grn from './pages/Grn'
 import GrnDetail from './pages/GrnDetail'
+import JobOrders from './pages/JobOrders'
+import JobOrderDetail from './pages/JobOrderDetail'
+import JobOrderGrns from './pages/JobOrderGrns'
+import JobOrderGrnDetail from './pages/JobOrderGrnDetail'
 import Cutting from './pages/Cutting'
 import CuttingDetail from './pages/CuttingDetail'
 import UnitDc from './pages/UnitDc'
@@ -71,6 +75,10 @@ export default function App() {
               <Route path="purchase-orders/:id" element={<PurchaseOrderDetail />} />
               <Route path="accessory-purchase-orders" element={<PurchaseOrders kind="ACCESSORY" />} />
               <Route path="accessory-purchase-orders/:id" element={<PurchaseOrderDetail />} />
+              <Route path="job-orders" element={<JobOrders />} />
+              <Route path="job-orders/:id" element={<JobOrderDetail />} />
+              <Route path="job-order-grns" element={<JobOrderGrns />} />
+              <Route path="job-order-grns/:id" element={<JobOrderGrnDetail />} />
               <Route path="grn" element={<Grn />} />
               <Route path="grn/:id" element={<GrnDetail />} />
               <Route path="cutting" element={<Cutting />} />
