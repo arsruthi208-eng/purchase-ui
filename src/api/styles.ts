@@ -14,7 +14,8 @@ export interface Style {
 }
 
 export interface CreateStyleRequest {
-  styleCode: string
+  /** Leave out: the server generates the next AUSTYLE### code */
+  styleCode?: string
   styleName: string
   pattern: string
   fabricConsumptionRate?: number

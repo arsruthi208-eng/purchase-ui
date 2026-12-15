@@ -14,7 +14,8 @@ export interface School {
 }
 
 export interface CreateSchoolRequest {
-  schoolCode: string
+  /** Leave out: the server generates the next AUSCH### code */
+  schoolCode?: string
   schoolName: string
   contactPerson?: string
   phone?: string

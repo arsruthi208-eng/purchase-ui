@@ -16,7 +16,7 @@ export default function Schools() {
   const [search, setSearch] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<School | null>(null)
-  const [form, setForm] = useState<CreateSchoolRequest>({ schoolCode: '', schoolName: '' })
+  const [form, setForm] = useState<CreateSchoolRequest>({ schoolName: '' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const { dialog, showError, showConfirm } = useAlertDialog()
@@ -45,20 +45,20 @@ export default function Schools() {
 
   const openCreate = () => {
     setEditing(null)
-    setForm({ schoolCode: '', schoolName: '' })
+    setForm({ schoolName: '' })
     setError('')
     setShowForm(true)
   }
 
   const openEdit = (s: School) => {
     setEditing(s)
-    setForm({ schoolCode: s.schoolCode, schoolName: s.schoolName, contactPerson: s.contactPerson, phone: s.phone, email: s.email, address: s.address })
+    setForm({ schoolName: s.schoolName, contactPerson: s.contactPerson, phone: s.phone, email: s.email, address: s.address })
     setError('')
     setShowForm(true)
   }
 
   const save = async () => {
-    if (!form.schoolCode.trim() || !form.schoolName.trim()) { setError('Code and name are required'); return }
+    if (!form.schoolName.trim()) { setError('School name is required'); return }
     setSaving(true); setError('')
     try {
       if (editing) await schoolsApi.update(editing.id, form)
@@ -95,11 +95,13 @@ export default function Schools() {
             <div className="card-header"><h2>{editing ? 'Edit School' : 'Add School'}</h2></div>
             <div className="card-body">
               {error && <div style={{ background: '#fee2e2', color: '#b91c1c', padding: '8px 12px', borderRadius: 6, marginBottom: 14, fontSize: 13 }}>{error}</div>}
-              {!editing && (
+              {editing ? (
                 <div className="form-group">
-                  <label>School Code *</label>
-                  <input placeholder="e.g. AUSCH026" value={form.schoolCode} onChange={e => setForm(p => ({ ...p, schoolCode: e.target.value.toUpperCase() }))} />
+                  <label>School Code</label>
+                  <input value={editing.schoolCode} disabled />
                 </div>
+              ) : (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>The school code is generated automatically.</div>
               )}
               <div className="form-group"><label>School Name *</label><input value={form.schoolName} onChange={e => setForm(p => ({ ...p, schoolName: e.target.value }))} /></div>
               <div className="form-group"><label>Contact Person</label><input value={form.contactPerson ?? ''} onChange={e => setForm(p => ({ ...p, contactPerson: e.target.value }))} /></div>

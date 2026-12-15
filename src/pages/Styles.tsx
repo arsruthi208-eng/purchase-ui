@@ -8,7 +8,7 @@ import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 import { useAuth } from '../context/AuthContext'
 
-const emptyCreate: CreateStyleRequest = { styleCode: '', styleName: '', pattern: '', fabricConsumptionRate: undefined, schoolIds: [] }
+const emptyCreate: CreateStyleRequest = { styleName: '', pattern: '', fabricConsumptionRate: undefined, schoolIds: [] }
 
 export default function Styles() {
   const { user } = useAuth()
@@ -65,7 +65,6 @@ export default function Styles() {
   const openEdit = (s: Style) => {
     setEditing(s)
     setForm({
-      styleCode: s.styleCode,
       styleName: s.styleName,
       pattern: s.pattern,
       fabricConsumptionRate: s.fabricConsumptionRate,
@@ -99,8 +98,8 @@ export default function Styles() {
   )
 
   const save = async () => {
-    if (!form.styleCode.trim() || !form.styleName.trim() || !form.pattern.trim()) {
-      setError('Style code, name, and pattern are required'); return
+    if (!form.styleName.trim() || !form.pattern.trim()) {
+      setError('Style name and pattern are required'); return
     }
     setSaving(true); setError('')
     try {
@@ -145,15 +144,13 @@ export default function Styles() {
       {showForm && (
         <Modal title={editing ? 'Edit Style' : 'Add Style'} onClose={() => setShowForm(false)}>
           <FormError message={error} />
-          {!editing && (
+          {editing ? (
             <div className="form-group">
-              <label>Style Code *</label>
-              <input
-                placeholder="e.g. STY001"
-                value={form.styleCode}
-                onChange={e => setForm(p => ({ ...p, styleCode: e.target.value.toUpperCase() }))}
-              />
+              <label>Style Code</label>
+              <input value={editing.styleCode} disabled />
             </div>
+          ) : (
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>The style code is generated automatically.</div>
           )}
           <div className="form-group">
             <label>Style Name *</label>
