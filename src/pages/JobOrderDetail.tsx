@@ -100,6 +100,7 @@ export default function JobOrderDetail() {
           <InfoRow label="Required By" value={jo.expectedDeliveryDate ?? '—'} />
           <InfoRow label="Purchase Party" value={jo.purchasePartyName} />
           <InfoRow label="Status" value={jo.status.replace(/_/g, ' ')} />
+          {jo.schoolOrderNumber && <InfoRow label="Sales Order" value={`${jo.schoolOrderNumber}${jo.schoolName ? ` · ${jo.schoolName}` : ''}`} />}
           {jo.deliveryAddress && <div style={{ gridColumn: '1 / -1' }}><InfoRow label="Delivery Address" value={jo.deliveryAddress} /></div>}
           {jo.notes && <div style={{ gridColumn: '1 / -1' }}><InfoRow label="Notes" value={jo.notes} /></div>}
         </div>

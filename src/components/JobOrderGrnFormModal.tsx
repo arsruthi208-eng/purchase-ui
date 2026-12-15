@@ -228,11 +228,17 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
               <input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Optional" />
             </div>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, margin: '8px 0' }}>
-              <input type="checkbox" checked={form.withBill}
-                onChange={e => setForm(f => ({ ...f, withBill: e.target.checked }))} />
-              Enter party bill now
-            </label>
+            <div style={{ borderTop: '1px solid var(--border)', margin: '16px 0 12px', paddingTop: 12 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, margin: 0, cursor: 'pointer', fontSize: 14, fontWeight: 600, color: 'var(--navy)' }}>
+                <input type="checkbox" checked={form.withBill}
+                  style={{ width: 16, height: 16, margin: 0, padding: 0, flex: '0 0 16px', cursor: 'pointer' }}
+                  onChange={e => setForm(f => ({ ...f, withBill: e.target.checked }))} />
+                <span>Enter party bill now</span>
+              </label>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0 26px' }}>
+                Optional. You can also add the bill later from the GRN page.
+              </div>
+            </div>
             {form.withBill && (
               <>
                 <FormError message={billError} />

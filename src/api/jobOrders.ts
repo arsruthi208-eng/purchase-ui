@@ -13,6 +13,9 @@ export interface JobOrderSummary {
   purchasePartyName: string
   jobTypeId: string
   jobTypeName: string
+  schoolOrderId?: string
+  schoolOrderNumber?: string
+  schoolName?: string
   joDate: string
   expectedDeliveryDate?: string
   status: string
@@ -41,6 +44,9 @@ export interface JobOrderDetail {
   purchasePartyName: string
   jobTypeId: string
   jobTypeName: string
+  schoolOrderId?: string
+  schoolOrderNumber?: string
+  schoolName?: string
   joDate: string
   expectedDeliveryDate?: string
   deliveryAddress?: string
@@ -63,6 +69,8 @@ export interface CreateJobOrderRequest {
   /** Existing type id, or customJobType to create one on the fly */
   jobTypeId?: string
   customJobType?: string
+  /** Sales order the lines were copied from (optional) */
+  schoolOrderId?: string
   joDate: string
   expectedDeliveryDate?: string
   deliveryAddress?: string

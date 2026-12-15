@@ -7,7 +7,6 @@ import { useAlertDialog } from '../hooks/useAlertDialog'
 import { LoadError, FilterBar, SortableTh, statusBadge } from '../components/ui'
 import { JobOrderFormModal } from '../components/JobOrderFormModal'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
-import { formatInr } from '../utils/jobOrderCalc'
 import { useJobOrderStatusAction } from '../hooks/useJobOrderStatusAction'
 
 const ALL_STATUSES = ['DRAFT', 'OPEN', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED']
@@ -28,7 +27,7 @@ export default function JobOrders() {
     const q = search.trim().toLowerCase()
     return orders
       .filter(o => !typeFilter || o.jobTypeName === typeFilter)
-      .filter(o => !q || o.joNumber.toLowerCase().includes(q) || o.purchasePartyName.toLowerCase().includes(q) || o.jobTypeName.toLowerCase().includes(q))
+      .filter(o => !q || o.joNumber.toLowerCase().includes(q) || o.purchasePartyName.toLowerCase().includes(q) || o.jobTypeName.toLowerCase().includes(q) || (o.schoolOrderNumber ?? '').toLowerCase().includes(q))
       .slice().sort((a, b) => sortDesc ? b.joDate.localeCompare(a.joDate) : a.joDate.localeCompare(b.joDate))
   }, [orders, search, typeFilter, sortDesc])
 
@@ -77,10 +76,10 @@ export default function JobOrders() {
                 <th>Job Order No</th>
                 <th>Job Type</th>
                 <th>Purchase Party</th>
+                <th>Sales Order</th>
                 <SortableTh label="Date" desc={sortDesc} onToggle={() => setSortDesc(p => !p)} />
                 <th>Required By</th>
                 <th>Lines</th>
-                <th style={{ textAlign: 'right' }}>Grand Total</th>
                 <th>Status</th>
                 <th style={{ width: 170 }}>Action</th>
               </tr>
@@ -97,10 +96,10 @@ export default function JobOrders() {
                   <td style={{ fontWeight: 600, color: 'var(--navy)' }}>{jo.joNumber}</td>
                   <td>{jo.jobTypeName}</td>
                   <td>{jo.purchasePartyName}</td>
+                  <td style={{ fontSize: 12 }}>{jo.schoolOrderNumber ? <><div style={{ fontWeight: 600 }}>{jo.schoolOrderNumber}</div><div style={{ color: 'var(--text-muted)' }}>{jo.schoolName}</div></> : '—'}</td>
                   <td>{jo.joDate}</td>
                   <td style={{ color: 'var(--text-muted)' }}>{jo.expectedDeliveryDate ?? '—'}</td>
                   <td>{jo.itemCount} line{jo.itemCount !== 1 ? 's' : ''}</td>
-                  <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatInr(jo.grandTotal)}</td>
                   <td><span className={`badge ${statusBadge(jo.status)}`}>{jo.status.replace(/_/g, ' ')}</span></td>
                   <td onClick={e => e.stopPropagation()}>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

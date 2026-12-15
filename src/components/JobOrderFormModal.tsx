@@ -3,6 +3,7 @@ import { Trash2 } from '../icons'
 import { Modal, FormError, PresetOrCustomSelect, today } from './ui'
 import { SearchableSelect } from './ui/SearchableSelect'
 import { purchasePartiesApi } from '../api/purchaseParties'
+import { schoolOrdersApi, type SchoolOrderDetail } from '../api/schoolOrders'
 import { jobOrdersApi, jobOrderTypesApi, type JobOrderDetail, type CreateJobOrderRequest } from '../api/jobOrders'
 import { useApiList } from '../hooks/useApiData'
 import { useAlertDialog } from '../hooks/useAlertDialog'
@@ -17,6 +18,7 @@ const DEFAULT_ADDRESS =
 interface LineState { description: string; unitOfMeasure: string; qty: string; price: string }
 interface FormState {
   partyId: string
+  schoolOrderId: string
   jobType: string
   joDate: string
   expectedDeliveryDate: string
@@ -27,8 +29,20 @@ interface FormState {
 
 const emptyLine = (): LineState => ({ description: '', unitOfMeasure: 'NOS', qty: '', price: '' })
 
+const isBlankLine = (l: LineState) => !l.description.trim() && !l.qty && !l.price
+
+/** One job line per sales order item: style / gender / standard / size as the description, order quantity as qty. */
+const linesFromSchoolOrder = (so: SchoolOrderDetail): LineState[] =>
+  so.items.map(i => ({
+    description: [i.styleName, i.gender, i.standard && `Std ${i.standard}`, i.size && `Size ${i.size}`].filter(Boolean).join(' / '),
+    unitOfMeasure: 'PCS',
+    qty: String(i.quantity),
+    price: '',
+  }))
+
 const initialState = (jo?: JobOrderDetail): FormState => jo ? {
   partyId: jo.purchasePartyId,
+  schoolOrderId: jo.schoolOrderId ?? '',
   jobType: jo.jobTypeName,
   joDate: jo.joDate,
   expectedDeliveryDate: jo.expectedDeliveryDate ?? '',
@@ -38,7 +52,7 @@ const initialState = (jo?: JobOrderDetail): FormState => jo ? {
     description: i.description, unitOfMeasure: i.unitOfMeasure, qty: String(i.orderedQuantity), price: String(i.unitPrice),
   })),
 } : {
-  partyId: '', jobType: '', joDate: today(), expectedDeliveryDate: '', deliveryAddress: DEFAULT_ADDRESS, notes: '',
+  partyId: '', schoolOrderId: '', jobType: '', joDate: today(), expectedDeliveryDate: '', deliveryAddress: DEFAULT_ADDRESS, notes: '',
   lines: [emptyLine()],
 }
 
@@ -68,11 +82,13 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
 }) {
   const { data: parties } = useApiList(() => purchasePartiesApi.list())
   const { data: types } = useApiList(() => jobOrderTypesApi.list())
+  const { data: schoolOrders } = useApiList(() => schoolOrdersApi.list())
   const { dialog, showConfirm } = useAlertDialog()
   const [form, setForm] = useState<FormState>(() => initialState(initial))
   const baseline = useRef(JSON.stringify(initialState(initial)))
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [loadingSo, setLoadingSo] = useState(false)
   const [serverError, setServerError] = useState('')
   const lineRefs = useRef<(HTMLInputElement | null)[]>([])
   const focusLine = useRef<number | null>(null)
@@ -97,6 +113,29 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
   }
   const removeLine = (idx: number) => setForm(f => ({ ...f, lines: f.lines.filter((_, i) => i !== idx) }))
 
+  /** Pick a sales order: load its styles and quantities as editable job lines. */
+  const selectSchoolOrder = async (id: string) => {
+    if (!id) { patch({ schoolOrderId: '' }); return }
+    setLoadingSo(true)
+    setServerError('')
+    try {
+      const so = await schoolOrdersApi.getById(id)
+      const lines = linesFromSchoolOrder(so)
+      if (lines.length === 0) { setServerError(`Sales order ${so.orderNumber} has no items.`); return }
+      const apply = () => setForm(f => ({ ...f, schoolOrderId: id, lines }))
+      if (form.lines.every(isBlankLine)) apply()
+      else showConfirm(
+        'Replace job lines?',
+        `Load ${lines.length} line${lines.length !== 1 ? 's' : ''} from ${so.orderNumber}? The lines you have entered so far will be replaced. You can still edit quantities afterwards.`,
+        apply, 'Replace lines',
+      )
+    } catch (e: any) {
+      setServerError(isForbiddenError(e) ? PERMISSION_DENIED_MSG : e.message)
+    } finally {
+      setLoadingSo(false)
+    }
+  }
+
   const requestClose = () => {
     if (saving) return
     if (!dirty) { onClose(); return }
@@ -109,6 +148,7 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
     if (hasErrors(errors)) { setServerError('Please fix the highlighted fields.'); return }
     const body: CreateJobOrderRequest = {
       purchasePartyId: form.partyId,
+      schoolOrderId: form.schoolOrderId || undefined,
       customJobType: form.jobType.trim(),
       joDate: form.joDate,
       expectedDeliveryDate: form.expectedDeliveryDate || undefined,
@@ -154,6 +194,25 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
               presets={types.map(t => t.name)} customLabel="Enter custom job type…" customPlaceholder="e.g. Heat Transfer" maxLength={100}
             />
             {hint(show.jobType)}
+          </div>
+          <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+            <label>
+              Sales Order (optional)
+              {form.schoolOrderId && (
+                <button type="button" className="btn btn-sm btn-secondary" style={{ marginLeft: 10, padding: '0 8px', fontSize: 11 }}
+                  onClick={() => patch({ schoolOrderId: '' })}>Clear</button>
+              )}
+            </label>
+            <SearchableSelect
+              value={form.schoolOrderId} onChange={selectSchoolOrder} disabled={loadingSo}
+              placeholder={loadingSo ? 'Loading sales order…' : 'Select a sales order to load its styles and quantities…'}
+              options={schoolOrders.map(so => ({ value: so.id, label: `${so.orderNumber} · ${so.schoolName}`, sublabel: `${so.totalQuantity} pcs · ${so.itemCount} items` }))}
+            />
+            {form.schoolOrderId && (
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
+                Lines were loaded from this sales order. Quantities and prices are still editable.
+              </div>
+            )}
           </div>
           <div className="form-group">
             <label>Job Order Date</label>
