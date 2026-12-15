@@ -8,7 +8,6 @@ import { useJobOrderGrnConfirm } from '../hooks/useJobOrderGrnConfirm'
 import { LoadError, FilterBar, SortableTh, statusBadge } from '../components/ui'
 import { JobOrderGrnFormModal } from '../components/JobOrderGrnFormModal'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
-import { formatInr } from '../utils/jobOrderCalc'
 
 export default function JobOrderGrns() {
   const navigate = useNavigate()
@@ -78,13 +77,13 @@ export default function JobOrderGrns() {
               <tr>
                 <th>GRN No</th><th>Job Order</th><th>Job Type</th><th>Purchase Party</th>
                 <SortableTh label="Date" desc={sortDesc} onToggle={() => setSortDesc(p => !p)} />
-                <th style={{ textAlign: 'right' }}>Amount</th><th>Bill</th><th>Status</th>
+                <th>Status</th>
                 <th style={{ width: 150 }}>Action</th>
               </tr>
             </thead>
             <tbody>
               {displayed.length === 0 ? (
-                <tr><td colSpan={9}>
+                <tr><td colSpan={7}>
                   <div className="empty-state"><FileText size={40} />
                     <p>{grns.length === 0 ? 'No job order GRNs yet. Raise one when goods come back from a party.' : 'No GRNs match your filters.'}</p>
                   </div>
@@ -96,8 +95,6 @@ export default function JobOrderGrns() {
                   <td>{g.jobTypeName}</td>
                   <td>{g.purchasePartyName}</td>
                   <td>{g.receivedDate}</td>
-                  <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatInr(g.totalAmount)}</td>
-                  <td>{g.billNo ? <><div style={{ fontWeight: 600 }}>{g.billNo}</div><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{formatInr(g.billTotal ?? 0)}</div></> : <span style={{ color: 'var(--text-muted)' }}>—</span>}</td>
                   <td><span className={`badge ${statusBadge(g.status)}`}>{g.status}</span></td>
                   <td onClick={e => e.stopPropagation()}>
                     {g.status === 'DRAFT' && (
