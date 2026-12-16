@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { StitchingUnitField } from '../components/StitchingUnitField'
 import { useParams, useNavigate } from 'react-router-dom'
 import { Trash2 } from '../icons'
 import { stitchingDcApi, type StitchingDc } from '../api/stitchingDc'
@@ -22,6 +23,7 @@ export default function StitchingDcDetail() {
   const [editing, setEditing] = useState(false)
   const [editDate, setEditDate] = useState('')
   const [editSentTo, setEditSentTo] = useState('')
+  const [editUnitId, setEditUnitId] = useState('')
   const [editNotes, setEditNotes] = useState('')
   const [editQtys, setEditQtys] = useState<Record<string, number>>({})
   const [editItemIds, setEditItemIds] = useState<string[]>([])
@@ -30,7 +32,7 @@ export default function StitchingDcDetail() {
   useEffect(() => {
     if (doc) {
       setEditDate(doc.deliveryDate)
-      setEditSentTo(doc.sentToPersonName ?? '')
+      setEditSentTo(doc.sentToPersonName ?? ''); setEditUnitId(doc.stitchingUnitId ?? '')
       setEditNotes('')
       setEditQtys(Object.fromEntries(doc.items.map(i => [i.id, i.quantity])))
       setEditItemIds(doc.items.map(i => i.id))
@@ -38,7 +40,7 @@ export default function StitchingDcDetail() {
   }, [doc])
 
   const startEdit = () => setEditing(true)
-  const cancelEdit = () => { setEditing(false); if (doc) { setEditDate(doc.deliveryDate); setEditSentTo(doc.sentToPersonName ?? ''); setEditQtys(Object.fromEntries(doc.items.map(i => [i.id, i.quantity]))); setEditItemIds(doc.items.map(i => i.id)) } }
+  const cancelEdit = () => { setEditing(false); if (doc) { setEditDate(doc.deliveryDate); setEditSentTo(doc.sentToPersonName ?? ''); setEditUnitId(doc.stitchingUnitId ?? ''); setEditQtys(Object.fromEntries(doc.items.map(i => [i.id, i.quantity]))); setEditItemIds(doc.items.map(i => i.id)) } }
   const deleteEditItem = (id: string) => setEditItemIds(ids => ids.filter(i => i !== id))
 
   const doSave = async () => {
@@ -48,7 +50,7 @@ export default function StitchingDcDetail() {
     try {
       await stitchingDcApi.update(doc.id, {
         deliveryDate: editDate,
-        sentToPersonName: editSentTo || undefined,
+        sentToPersonName: editSentTo || undefined, stitchingUnitId: editUnitId || undefined,
         notes: editNotes || undefined,
         items: editItemIds.map(id => ({ id, quantity: editQtys[id] })),
       })
@@ -115,7 +117,7 @@ export default function StitchingDcDetail() {
           {editing
             ? <div><div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>Delivery Date</div><input type="date" className="form-control" value={editDate} onChange={e => setEditDate(e.target.value)} /></div>
             : <InfoRow label="Delivery Date" value={doc.deliveryDate} />}
-          <InfoRow label="Stitching Unit" value={doc.stitchingUnitName} />
+          <StitchingUnitField editing={editing} name={doc.stitchingUnitName} value={editUnitId} onChange={setEditUnitId} />
           <InfoRow label="Unit DC"        value={doc.unitDcNumber ?? '—'} />
           <InfoRow label="Cutting Order"  value={doc.cuttingOrderNumber ?? '—'} />
           <InfoRow label="School"         value={doc.schoolName ?? '—'} />

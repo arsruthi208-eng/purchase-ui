@@ -1,6 +1,7 @@
 import { api } from './client'
 
 export interface UnitDc {
+  stitchingUnitId?: string
   id: string
   dcNumber: string
   cuttingNumber: string
@@ -15,6 +16,7 @@ export interface UnitDc {
 }
 
 export interface AccessoryDc {
+  stitchingUnitId?: string
   id: string
   dcNumber: string
   stitchingUnitName: string
@@ -48,6 +50,7 @@ export interface CreateAccessoryDcRequest {
 }
 
 export interface UpdateUnitDcRequest {
+  stitchingUnitId?: string
   deliveryDate: string
   sentToPersonName?: string
   notes?: string
@@ -55,6 +58,7 @@ export interface UpdateUnitDcRequest {
 }
 
 export interface UpdateAccessoryDcRequest {
+  stitchingUnitId?: string
   deliveryDate: string
   sentToPersonName?: string
   notes?: string

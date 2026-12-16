@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { StitchingUnitField } from '../components/StitchingUnitField'
 import { useParams, useNavigate } from 'react-router-dom'
 import { Trash2 } from '../icons'
 import { ironingDcApi, type IroningDc } from '../api/ironingDc'
@@ -21,13 +22,14 @@ export default function IroningDcDetail() {
   const [editing, setEditing] = useState(false)
   const [editDate, setEditDate] = useState('')
   const [editSentTo, setEditSentTo] = useState('')
+  const [editUnitId, setEditUnitId] = useState('')
   const [editNotes, setEditNotes] = useState('')
   const [editQtys, setEditQtys] = useState<Record<string, number>>({})
   const [editItemIds, setEditItemIds] = useState<string[]>([])
   const { dialog, showError, showConfirm } = useAlertDialog()
 
-  useEffect(() => { if (doc) { setEditDate(doc.deliveryDate); setEditSentTo(doc.sentToPersonName ?? ''); setEditQtys(Object.fromEntries(doc.items.map(i => [i.id, i.quantity]))); setEditItemIds(doc.items.map(i => i.id)) } }, [doc])
-  const cancelEdit = () => { setEditing(false); if (doc) { setEditDate(doc.deliveryDate); setEditSentTo(doc.sentToPersonName ?? ''); setEditQtys(Object.fromEntries(doc.items.map(i => [i.id, i.quantity]))); setEditItemIds(doc.items.map(i => i.id)) } }
+  useEffect(() => { if (doc) { setEditDate(doc.deliveryDate); setEditSentTo(doc.sentToPersonName ?? ''); setEditUnitId(doc.stitchingUnitId ?? ''); setEditQtys(Object.fromEntries(doc.items.map(i => [i.id, i.quantity]))); setEditItemIds(doc.items.map(i => i.id)) } }, [doc])
+  const cancelEdit = () => { setEditing(false); if (doc) { setEditDate(doc.deliveryDate); setEditSentTo(doc.sentToPersonName ?? ''); setEditUnitId(doc.stitchingUnitId ?? ''); setEditQtys(Object.fromEntries(doc.items.map(i => [i.id, i.quantity]))); setEditItemIds(doc.items.map(i => i.id)) } }
   const deleteEditItem = (id: string) => setEditItemIds(ids => ids.filter(i => i !== id))
 
   const doSaveEdit = async () => {
@@ -35,7 +37,7 @@ export default function IroningDcDetail() {
     if (editItemIds.some(id => !editQtys[id] || editQtys[id] <= 0)) { showError('Invalid Quantity', 'All item quantities must be greater than 0.'); return }
     setBusy(true)
     try {
-      await ironingDcApi.update(doc.id, { deliveryDate: editDate, sentToPersonName: editSentTo || undefined, notes: editNotes || undefined, items: editItemIds.map(id => ({ id, quantity: editQtys[id] })) })
+      await ironingDcApi.update(doc.id, { deliveryDate: editDate, sentToPersonName: editSentTo || undefined, stitchingUnitId: editUnitId || undefined, notes: editNotes || undefined, items: editItemIds.map(id => ({ id, quantity: editQtys[id] })) })
       setEditing(false); reload()
     } catch (e: any) { isForbiddenError(e) ? showError('Access Denied', PERMISSION_DENIED_MSG) : showError('Save Failed', e.message) }
     finally { setBusy(false) }
@@ -90,7 +92,7 @@ export default function IroningDcDetail() {
           <InfoRow label="Sales Order"    value={doc.schoolOrderNumber ?? '—'} />
           <InfoRow label="Unit DC"        value={doc.unitDcNumber ?? '—'} />
           <InfoRow label="School"         value={doc.schoolName ?? '—'} />
-          <InfoRow label="Stitching Unit" value={doc.stitchingUnitName} />
+          <StitchingUnitField editing={editing} name={doc.stitchingUnitName} value={editUnitId} onChange={setEditUnitId} />
           {editing ? <div><div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>Ironing Date</div><input type="date" className="form-control" value={editDate} onChange={e => setEditDate(e.target.value)} /></div> : <InfoRow label="Ironing Date" value={doc.deliveryDate} />}
           <InfoRow label="Status"         value={doc.status} />
           {editing ? <div><div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>Received By</div><input type="text" className="form-control" placeholder="Person name" value={editSentTo} onChange={e => setEditSentTo(e.target.value)} /></div> : <InfoRow label="Received By" value={doc.sentToPersonName || '—'} />}

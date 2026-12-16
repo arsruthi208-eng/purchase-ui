@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { StitchingUnitField } from '../components/StitchingUnitField'
 import { useParams, useNavigate } from 'react-router-dom'
 import { Trash2 } from '../icons'
 import { accessoryDcApi, type AccessoryDc } from '../api/unitDc'
@@ -22,13 +23,14 @@ export default function AccessoryDcDetail() {
   const [editing, setEditing] = useState(false)
   const [editDate, setEditDate] = useState('')
   const [editSentTo, setEditSentTo] = useState('')
+  const [editUnitId, setEditUnitId] = useState('')
   const [editNotes, setEditNotes] = useState('')
   const [editQtys, setEditQtys] = useState<Record<string, number>>({})
   const [editItemIds, setEditItemIds] = useState<string[]>([])
   const { dialog, showError, showConfirm } = useAlertDialog()
 
-  useEffect(() => { if (doc) { setEditDate(doc.deliveryDate); setEditSentTo(doc.sentToPersonName ?? ''); setEditQtys(Object.fromEntries(doc.items.map(i => [i.id, Number(i.quantity)]))); setEditItemIds(doc.items.map(i => i.id)) } }, [doc])
-  const cancelEdit = () => { setEditing(false); if (doc) { setEditDate(doc.deliveryDate); setEditSentTo(doc.sentToPersonName ?? ''); setEditQtys(Object.fromEntries(doc.items.map(i => [i.id, Number(i.quantity)]))); setEditItemIds(doc.items.map(i => i.id)) } }
+  useEffect(() => { if (doc) { setEditDate(doc.deliveryDate); setEditSentTo(doc.sentToPersonName ?? ''); setEditUnitId(doc.stitchingUnitId ?? ''); setEditQtys(Object.fromEntries(doc.items.map(i => [i.id, Number(i.quantity)]))); setEditItemIds(doc.items.map(i => i.id)) } }, [doc])
+  const cancelEdit = () => { setEditing(false); if (doc) { setEditDate(doc.deliveryDate); setEditSentTo(doc.sentToPersonName ?? ''); setEditUnitId(doc.stitchingUnitId ?? ''); setEditQtys(Object.fromEntries(doc.items.map(i => [i.id, Number(i.quantity)]))); setEditItemIds(doc.items.map(i => i.id)) } }
   const deleteEditItem = (id: string) => setEditItemIds(ids => ids.filter(i => i !== id))
 
   const doSaveEdit = async () => {
@@ -36,7 +38,7 @@ export default function AccessoryDcDetail() {
     if (editItemIds.some(id => !editQtys[id] || editQtys[id] <= 0)) { showError('Invalid Quantity', 'All item quantities must be greater than 0.'); return }
     setBusy(true)
     try {
-      await accessoryDcApi.update(doc.id, { deliveryDate: editDate, sentToPersonName: editSentTo || undefined, notes: editNotes || undefined, items: editItemIds.map(id => ({ id, quantity: editQtys[id] })) })
+      await accessoryDcApi.update(doc.id, { deliveryDate: editDate, sentToPersonName: editSentTo || undefined, stitchingUnitId: editUnitId || undefined, notes: editNotes || undefined, items: editItemIds.map(id => ({ id, quantity: editQtys[id] })) })
       setEditing(false); reload()
     } catch (e: any) { isForbiddenError(e) ? showError('Access Denied', PERMISSION_DENIED_MSG) : showError('Save Failed', e.message) }
     finally { setBusy(false) }
@@ -89,7 +91,7 @@ export default function AccessoryDcDetail() {
         </div>
         <div style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: '1fr 1fr', rowGap: 14, columnGap: 40 }}>
           <InfoRow label="DC Number"      value={doc.dcNumber} />
-          <InfoRow label="Stitching Unit" value={doc.stitchingUnitName} />
+          <StitchingUnitField editing={editing} name={doc.stitchingUnitName} value={editUnitId} onChange={setEditUnitId} />
           <InfoRow label="School"         value={doc.schoolName ?? '—'} />
           <InfoRow label="Sales Order"    value={doc.schoolOrderNumber ?? '—'} />
           {editing ? <div><div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>Delivery Date</div><input type="date" className="form-control" value={editDate} onChange={e => setEditDate(e.target.value)} /></div> : <InfoRow label="Delivery Date" value={doc.deliveryDate} />}
