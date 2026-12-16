@@ -7,6 +7,7 @@ import type { CheckingDc } from '../api/checkingDc'
 import type { UnitDc, AccessoryDc } from '../api/unitDc'
 import type { StageGrn } from '../api/stageGrn'
 import { fabricsApi } from '../api/fabrics'
+import { schoolOrdersApi, type SchoolOrderItemResponse } from '../api/schoolOrders'
 import { shortUnit, sharedUnitSuffix } from './units'
 import { downloadAsImage } from './downloadAsImage'
 
@@ -198,8 +199,9 @@ function openPrint(html: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
-function statHtml(label: string, value: string): string {
-  return `<div class="stat"><div class="stat-lbl">${label}</div><div class="stat-val">${value}</div></div>`
+function statHtml(label: string, value: string, bigLabel = false): string {
+  const lblStyle = bigLabel ? ' style="font-size:14px;font-weight:800;color:#111;letter-spacing:0.04em"' : ''
+  return `<div class="stat"><div class="stat-lbl"${lblStyle}>${label}</div><div class="stat-val">${value}</div></div>`
 }
 
 // ─── Cutting DC ──────────────────────────────────────────────────────────────
@@ -384,13 +386,51 @@ export async function downloadUnitDcAsImage(doc: UnitDc): Promise<void> {
 
 // ─── Accessory DC ────────────────────────────────────────────────────────────
 
+/** Sales order lines (style / std / size / qty) shown under the accessory lines. Best effort: print still works if it fails. */
+async function salesOrderLinesHtml(orderId?: string): Promise<string> {
+  if (!orderId) return ''
+  let items: SchoolOrderItemResponse[] = []
+  try { items = (await schoolOrdersApi.getById(orderId)).items ?? [] } catch { return '' }
+  if (items.length === 0) return ''
+  const total = items.reduce((sum, i) => sum + Number(i.quantity), 0)
+  return `
+    <div class="section-title">Sales Order Details</div>
+    <table>
+      <thead><tr>
+        <th class="ctr" style="width:32px">#</th>
+        <th>Style</th>
+        <th>Gender</th>
+        <th class="ctr">Std</th>
+        <th class="ctr">Size</th>
+        <th class="num">Qty</th>
+      </tr></thead>
+      <tbody>
+        ${items.map((it, i) => `<tr>
+          <td class="ctr">${i + 1}</td>
+          <td style="font-weight:600">${esc(it.styleName)}</td>
+          <td>${esc(it.gender)}</td>
+          <td class="ctr">${esc(it.standard) || '—'}</td>
+          <td class="ctr">${esc(it.size) || '—'}</td>
+          <td class="num" style="font-weight:700">${Number(it.quantity).toLocaleString('en-IN')}</td>
+        </tr>`).join('')}
+      </tbody>
+      <tfoot><tr>
+        <td colspan="5" class="num">TOTAL</td>
+        <td class="num">${total.toLocaleString('en-IN')}</td>
+      </tr></tfoot>
+    </table>`
+}
+
 async function buildAccessoryDcHtml(doc: AccessoryDc): Promise<string> {
   const logo = await getLogoDataUrl()
+  const orderLinesHtml = await salesOrderLinesHtml(doc.schoolOrderId)
   const totalQty = doc.items.reduce((s, i) => s + Number(i.quantity), 0)
   const totalSuffix = sharedUnitSuffix(doc.items.map(i => i.unitOfMeasure))
 
   const bodyHtml = `
-    <div class="section-title">Accessory Lines</div>
+    <style>.acc-dc tbody td { font-size: 13.5px; } body.dense .acc-dc tbody td { font-size: 12.5px; } .summary .field-lbl { font-size: 11px; } .summary .field-val { font-size: 14px; }</style>
+    <div class="acc-dc">${orderLinesHtml}
+    <div class="section-title"${orderLinesHtml ? ' style="margin-top:14px"' : ''}>Accessory Lines</div>
     <table>
       <thead><tr>
         <th class="ctr" style="width:32px">#</th>
@@ -411,7 +451,7 @@ async function buildAccessoryDcHtml(doc: AccessoryDc): Promise<string> {
         <td class="num">${totalQty.toLocaleString('en-IN')}${totalSuffix}</td>
         <td></td>
       </tr></tfoot>
-    </table>`
+    </table></div>`
 
   const title = `${doc.dcNumber} DC`
   return buildHtml({
@@ -425,7 +465,7 @@ async function buildAccessoryDcHtml(doc: AccessoryDc): Promise<string> {
       { label: 'Status',         value: esc(doc.status) },
       { label: 'Received By',    value: esc(doc.sentToPersonName) },
     ],
-    statsHtml: statHtml('Lines', String(doc.items.length)) + statHtml('Total Qty', `${totalQty.toLocaleString('en-IN')}${totalSuffix}`),
+    statsHtml: statHtml('No. of Items', String(doc.items.length), true) + statHtml('Total Qty', `${totalQty.toLocaleString('en-IN')}${totalSuffix}`, true),
     bodyHtml,
   })
 }
