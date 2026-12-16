@@ -207,8 +207,9 @@ ${LETTERHEAD_CSS}
 
     .swatch {
       border: 2px dashed #888;
-      flex: 0 0 100px;
-      height: 100px;
+      flex: 0 0 160px;
+      height: 160px;
+      margin-top: 14px;
       margin-bottom: 8px;
       display: flex;
       align-items: center;
