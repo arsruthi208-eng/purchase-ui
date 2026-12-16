@@ -130,7 +130,7 @@ export default function CheckingDc() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">
               <label>Unit DC *</label>
-              <UnitDcPicker value={form.unitDcId ?? ''} onChange={onUnitDcChange} />
+              <UnitDcPicker value={form.unitDcId ?? ''} onChange={onUnitDcChange} department="CHECKING" />
             </div>
             <div className="form-group">
               <label>School</label>

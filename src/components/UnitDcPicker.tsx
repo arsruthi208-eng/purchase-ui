@@ -2,6 +2,8 @@ import { useMemo } from 'react'
 import { SearchableSelect } from './ui/SearchableSelect'
 import { unitDcApi, type UnitDc } from '../api/unitDc'
 import { useApiList } from '../hooks/useApiData'
+import { useUsedDcSources } from '../hooks/useUsedDcSources'
+import type { DcDepartment } from '../api/dcSources'
 
 export type UnitDcLine = UnitDc['items'][number]
 
@@ -25,19 +27,25 @@ interface Props {
   value: string
   onChange: (dc: UnitDc | null) => void
   disabled?: boolean
+  /** Department being entered: Unit DCs that already have a confirmed DC there are hidden */
+  department: DcDepartment
 }
 
-/** Dropdown of every Unit (stitching) DC, DRAFT and CONFIRMED, newest first. */
-export function UnitDcPicker({ value, onChange, disabled }: Props) {
+/**
+ * Dropdown of Unit (stitching) DCs, DRAFT and CONFIRMED, newest first. A Unit DC that already has a confirmed DC
+ * in `department` is hidden; the list stays disabled until the server has said which ones those are.
+ */
+export function UnitDcPicker({ value, onChange, disabled, department }: Props) {
   const { data: dcs } = useApiList<UnitDc>(() => unitDcApi.list())
+  const used = useUsedDcSources(department)
   const sorted = useMemo(
-    () => [...dcs].sort((a, b) => b.deliveryDate.localeCompare(a.deliveryDate) || b.dcNumber.localeCompare(a.dcNumber)),
-    [dcs])
+    () => dcs.filter(d => !used.usedIds.has(d.id)).sort((a, b) => b.deliveryDate.localeCompare(a.deliveryDate) || b.dcNumber.localeCompare(a.dcNumber)),
+    [dcs, used.usedIds])
   return (
     <SearchableSelect
       value={value}
-      disabled={disabled}
-      placeholder="Select unit DC…"
+      disabled={disabled || !used.ready}
+      placeholder={used.error ? 'Could not check used Unit DCs — reopen this form' : used.loading ? 'Loading…' : 'Select unit DC…'}
       onChange={id => onChange(sorted.find(d => d.id === id) ?? null)}
       options={sorted.map(d => {
         const qty = d.items.reduce((s, i) => s + i.quantity, 0)

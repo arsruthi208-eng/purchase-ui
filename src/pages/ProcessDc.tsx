@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Plus, Trash2 } from '../icons'
 import { processDcApi, processTypeBySlug, type ProcessDc as ProcessDcDoc, type CreateProcessDcRequest } from '../api/processDc'
 import type { UnitDc } from '../api/unitDc'
+import { processDepartment } from '../api/dcSources'
 import { UnitDcPicker, linesFromUnitDc, styleNameIn } from '../components/UnitDcPicker'
 import { Modal, FormError, FormActions, statusBadge, today, LoadError, FilterBar, SortableTh } from '../components/ui'
 import { useAlertDialog } from '../hooks/useAlertDialog'
@@ -136,7 +137,7 @@ function ProcessDcList({ slug, label, dateLabel }: { slug: string; label: string
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">
               <label>Unit DC *</label>
-              <UnitDcPicker value={form.unitDcId ?? ''} onChange={onUnitDcChange} />
+              <UnitDcPicker value={form.unitDcId ?? ''} onChange={onUnitDcChange} department={processDepartment(slug)} />
             </div>
             <div className="form-group">
               <label>School</label>

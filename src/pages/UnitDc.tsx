@@ -8,6 +8,7 @@ import { unitDcApi, type UnitDc, type CreateUnitDcRequest } from '../api/unitDc'
 import { cuttingApi, type CuttingOrder } from '../api/cutting'
 import { stitchingUnitsApi, type StitchingUnit } from '../api/stitchingUnits'
 import { useApiList } from '../hooks/useApiData'
+import { useUsedDcSources } from '../hooks/useUsedDcSources'
 import { Modal, FormError, FormActions, statusBadge, today, LoadError, FilterBar, SortableTh } from '../components/ui'
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
@@ -26,6 +27,8 @@ export default function UnitDc() {
   const [search, setSearch] = useState('')
   const { data: cuttings } = useApiList<CuttingOrder>(() => cuttingApi.list())
   const { data: units }    = useApiList<StitchingUnit>(() => stitchingUnitsApi.list())
+  /** Cutting orders that already have a confirmed Unit DC (decided by the server) */
+  const usedCuttings = useUsedDcSources('UNIT')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<CreateUnitDcRequest>({
     cuttingOrderId: '', stitchingUnitId: '', deliveryDate: today(), sentToPersonName: undefined, items: [emptyLine()],
@@ -48,6 +51,7 @@ export default function UnitDc() {
   useEffect(load, [])
 
   const openCreate = () => {
+    usedCuttings.reload()
     setForm({ cuttingOrderId: '', stitchingUnitId: units[0]?.id ?? '', deliveryDate: today(), sentToPersonName: undefined, items: [emptyLine()] })
     setSelectedCutting(null)
     setError('')
@@ -184,8 +188,9 @@ export default function UnitDc() {
             <SearchableSelect
               value={form.cuttingOrderId}
               onChange={onCuttingChange}
-              placeholder="Select cutting order"
-              options={cuttings.filter(c => c.status === 'CONFIRMED').map(c => ({ value: c.id, label: `${c.cuttingNumber} — ${c.schoolName}`, sublabel: [c.schoolOrderNumber, summarizeItems(c.items)].filter(Boolean).join(' · ') }))}
+              disabled={!usedCuttings.ready}
+              placeholder={usedCuttings.error ? 'Could not check used cutting orders — reopen this form' : usedCuttings.loading ? 'Loading…' : 'Select cutting order'}
+              options={cuttings.filter(c => c.status === 'CONFIRMED' && !usedCuttings.usedIds.has(c.id)).map(c => ({ value: c.id, label: `${c.cuttingNumber} — ${c.schoolName}`, sublabel: [c.schoolOrderNumber, summarizeItems(c.items)].filter(Boolean).join(' · ') }))}
             />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

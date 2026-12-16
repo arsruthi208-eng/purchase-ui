@@ -9,6 +9,7 @@ import { accessoriesApi, type Accessory } from '../api/accessories'
 import { schoolOrdersApi, type SchoolOrderSummary } from '../api/schoolOrders'
 import { stockApi } from '../api/stock'
 import { useApiList } from '../hooks/useApiData'
+import { useUsedDcSources } from '../hooks/useUsedDcSources'
 import { PresetOrCustomSelect, Modal, FormError, FormActions, AlertDialog, type StockShortfall, statusBadge, today, LoadError, FilterBar, SortableTh } from '../components/ui'
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { shortUnit, UOM_PRESETS } from '../utils/units'
@@ -30,7 +31,9 @@ export default function AccessoryDcPage() {
   const { data: accessories }  = useApiList<Accessory>(() => accessoriesApi.list())
   const { data: schoolOrders } = useApiList<SchoolOrderSummary>(() => schoolOrdersApi.list())
 
-  const confirmedOrders = schoolOrders.filter(o => o.status === 'CONFIRMED')
+  /** Sales orders that already have a confirmed Accessory DC (decided by the server) */
+  const usedOrders = useUsedDcSources('ACCESSORY')
+  const confirmedOrders = schoolOrders.filter(o => o.status === 'CONFIRMED' && !usedOrders.usedIds.has(o.id))
 
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<CreateAccessoryDcRequest>({
@@ -55,6 +58,7 @@ export default function AccessoryDcPage() {
   useEffect(load, [])
 
   const openCreate = () => {
+    usedOrders.reload()
     setForm({ stitchingUnitId: units[0]?.id ?? '', deliveryDate: today(), sentToPersonName: undefined, items: [emptyLine()] })
     setError('')
     setShowForm(true)
@@ -223,7 +227,8 @@ export default function AccessoryDcPage() {
               <SearchableSelect
                 value={form.schoolOrderId ?? ''}
                 onChange={v => setForm(p => ({ ...p, schoolOrderId: v || undefined }))}
-                placeholder="None"
+                disabled={!usedOrders.ready}
+                placeholder={usedOrders.error ? 'Could not check used sales orders — reopen this form' : usedOrders.loading ? 'Loading…' : 'None'}
                 options={confirmedOrders.map(o => ({ value: o.id, label: `${o.orderNumber} — ${o.schoolName}`, sublabel: o.subject }))}
               />
             </div>
