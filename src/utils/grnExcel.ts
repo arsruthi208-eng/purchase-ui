@@ -9,7 +9,7 @@ const HEADER_STYLE = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { f
 const TOTAL_STYLE = { font: { bold: true }, fill: { fgColor: { rgb: 'E2E8F0' } } }
 const SUB_STYLE = { font: { bold: true }, fill: { fgColor: { rgb: 'F1F5F9' } } }
 const LABEL_STYLE = { font: { bold: true } }
-const TITLE_STYLE = { font: { bold: true, sz: 13 } }
+const TITLE_STYLE = { font: { bold: true, sz: 16 } }
 
 const str = (v: unknown, s?: object): Cell => ({ v: v == null ? '' : String(v), t: 's', s })
 const num = (v: unknown, s?: object, z = '#,##0.00'): Cell => ({ v: Number(v) || 0, t: 'n', s, z })
@@ -17,9 +17,18 @@ const int = (v: unknown, s?: object): Cell => num(v, s, '#,##0')
 const head = (labels: string[]): Cell[] => labels.map(l => str(l, HEADER_STYLE))
 const blankRow = (n: number): Cell[] => Array.from({ length: n }, () => str(''))
 
+/** Excel default is 11pt; headings and data are +3pt. */
+const FONT_SIZE = 14
+
 function sheetFrom(aoa: Cell[][], widths: number[]): XLSX.WorkSheet {
-  const sheet = XLSX.utils.aoa_to_sheet(aoa as unknown as unknown[][])
-  sheet['!cols'] = widths.map(wch => ({ wch }))
+  const sized = aoa.map(row => row.map(c => {
+    const s = (c.s ?? {}) as { font?: object }
+    const font = { sz: FONT_SIZE, ...(s.font ?? {}) }
+    return { ...c, s: { ...s, font } }
+  }))
+  const sheet = XLSX.utils.aoa_to_sheet(sized as unknown as unknown[][])
+  // Larger text needs wider columns.
+  sheet['!cols'] = widths.map(wch => ({ wch: Math.ceil(wch * FONT_SIZE / 11) }))
   return sheet
 }
 
