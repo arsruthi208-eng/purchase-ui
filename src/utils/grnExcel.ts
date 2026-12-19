@@ -128,7 +128,12 @@ export function exportGrnDetail(g: GrnDetail) {
     sheets.push(['Items', sheetFrom([head(ACC_HEAD), ...rows, total], ACC_WIDTHS)])
   } else {
     const { rows, rolls, mtr, value } = rollRows(g)
-    sheets.push(['Rolls', sheetFrom([head(ROLL_HEAD), ...rows, rollTotalRow(rolls, mtr, value)], ROLL_WIDTHS)])
+    // Detail download: drop Colour (6), Rate (9), Roll Value (10) and Status (11).
+    const keep = (_: unknown, i: number) => ![6, 9, 10, 11].includes(i)
+    sheets.push(['Rolls', sheetFrom(
+      [head(ROLL_HEAD), ...rows, rollTotalRow(rolls, mtr, value)].map(r => r.filter(keep)),
+      ROLL_WIDTHS.filter(keep),
+    )])
   }
   save(sheets, `GRN_${safe(g.grnNumber)}.xlsx`)
 }
