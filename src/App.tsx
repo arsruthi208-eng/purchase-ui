@@ -46,6 +46,7 @@ import StageGrnPage from './pages/StageGrn'
 import StageGrnDetail from './pages/StageGrnDetail'
 import Users from './pages/Users'
 import MeasureFilterProvider from './context/MeasureFilterContext'
+import CpWizard from './pages/CpWizard'
 import CpStudents from './pages/CpStudents'
 import CpOverall from './pages/CpOverall'
 import CpGarment from './pages/CpGarment'
@@ -112,7 +113,8 @@ export default function App() {
               <Route path="stage-grn/:id" element={<StageGrnDetail />} />
               <Route path="users" element={<Users />} />
               <Route path="cutting-program" element={<MeasureFilterProvider />}>
-                <Route index element={<Navigate to="students" replace />} />
+                <Route index element={<Navigate to="wizard" replace />} />
+                <Route path="wizard" element={<CpWizard />} />
                 <Route path="students" element={<CpStudents />} />
                 <Route path="overall" element={<CpOverall />} />
                 <Route path="shirt" element={<CpGarment garmentType="SHIRT" />} />

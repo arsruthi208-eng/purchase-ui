@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx-js-style'
 import {
   GARMENT_LABELS, type Cell, type GarmentRow, type GarmentType, type ImportIssue, type ImportRequest, type ImportRowResult,
-  type MeasurementField,
+  type MeasurementField, type MeasureStudent, type StudentValuesRow,
 } from '../api/measurements'
 
 /** Student details shown in every export. Admission number is intentionally not exported. */
@@ -34,10 +34,12 @@ function exportCell(cell: Cell): Styled {
   return cell.origin === 'CALCULATED' ? { ...base, s: CALCULATED_CELL_STYLE } : base
 }
 
-const studentCells = (row: GarmentRow): Styled[] => [
-  row.student.schoolName, row.student.academicYear, row.student.studentName, GENDER_WORDS[row.student.gender] ?? row.student.gender,
-  row.student.standard, row.student.section,
+const studentDetailCells = (student: MeasureStudent): Styled[] => [
+  student.schoolName, student.academicYear, student.studentName, GENDER_WORDS[student.gender] ?? student.gender,
+  student.standard, student.section,
 ].map(v => ({ v, t: 's' as const }))
+
+const studentCells = (row: GarmentRow): Styled[] => studentDetailCells(row.student)
 
 const headerCell = (v: string, calculated = false): Styled => ({ v, t: 's', s: calculated ? CALCULATED_HEADER_STYLE : HEADER_STYLE })
 
@@ -57,7 +59,9 @@ export interface ExportSummary { sheets: number; studentRows: number }
  * Separate Shirt, Pant, Coat and Pinafore & Skirt sheets (one block per style) plus one combined sheet.
  * Returns how many students were written so the screen can show it next to the count the user selected.
  */
-export function exportGarmentWorkbook(byGarment: Partial<Record<GarmentType, GarmentRow[]>>, fileName: string): ExportSummary {
+export function exportGarmentWorkbook(
+  byGarment: Partial<Record<GarmentType, GarmentRow[]>>, fileName: string, originals?: { rows: StudentValuesRow[]; fields: MeasurementField[] }
+): ExportSummary {
   const workbook = XLSX.utils.book_new()
   let studentRows = 0
   let sheets = 0
@@ -99,6 +103,14 @@ export function exportGarmentWorkbook(byGarment: Partial<Record<GarmentType, Gar
     sheets += 1
   }
   if (sheets === 0) return { sheets: 0, studentRows: 0 }
+  if (originals && originals.rows.length > 0) {
+    const used = originals.fields.filter(f => f.isMaster && f.active && originals.rows.some(r => r.values[f.code] != null))
+    const aoa: Styled[][] = [[...EXPORT_STUDENT_HEADERS.map(h => headerCell(h)), ...used.map(f => headerCell(f.label))]]
+    originals.rows.forEach(({ student, values }) => aoa.push([...studentDetailCells(student),
+      ...used.map(f => (values[f.code] != null ? asNumberOrText(values[f.code]) : { v: '', t: 's' as const, s: MISSING_CELL_STYLE }))]))
+    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [26, 10, 24, 9, 8, 14, ...used.map(() => 9)]), 'Original Measurements')
+    workbook.SheetNames.unshift(workbook.SheetNames.pop()!)
+  }
   saveWorkbook(workbook, fileName)
   return { sheets, studentRows: combined.size }
 }
@@ -142,13 +154,13 @@ export async function parseImportFile(file: File): Promise<Pick<ImportRequest, '
 }
 
 /** Every problem in the file, one line each, so it can be fixed in Excel and uploaded again. */
-export function downloadImportErrors(fileIssues: ImportIssue[], rows: ImportRowResult[]) {
-  const aoa: Styled[][] = [['Row', 'Student', 'Level', 'Problem', 'What to do'].map(h => headerCell(h))]
-  fileIssues.forEach(i => aoa.push([{ v: '-', t: 's' }, { v: '', t: 's' }, { v: i.severity, t: 's' }, { v: i.message, t: 's' }, { v: i.fix, t: 's' }]))
+export function downloadImportErrors(fileIssues: ImportIssue[], rows: ImportRowResult[], whereIs?: (rowNumber: number) => string) {
+  const aoa: Styled[][] = [['Where', 'Student', 'Level', 'Problem', 'What to do'].map(h => headerCell(h))]
+  fileIssues.forEach(i => aoa.push([{ v: 'Whole file', t: 's' }, { v: '', t: 's' }, { v: i.severity, t: 's' }, { v: i.message, t: 's' }, { v: i.fix, t: 's' }]))
   rows.forEach(r => r.issues.forEach(i => aoa.push([
-    { v: r.rowNumber, t: 'n' }, { v: r.studentName ?? '', t: 's' }, { v: i.severity, t: 's' }, { v: i.message, t: 's' }, { v: i.fix, t: 's' },
+    { v: whereIs ? whereIs(r.rowNumber) : `Row ${r.rowNumber}`, t: 's' }, { v: r.studentName ?? '', t: 's' }, { v: i.severity, t: 's' }, { v: i.message, t: 's' }, { v: i.fix, t: 's' },
   ])))
   const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [7, 24, 10, 70, 60]), 'Import problems')
+  XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [30, 24, 10, 70, 60]), 'Import problems')
   saveWorkbook(workbook, 'import-problems.xlsx')
 }

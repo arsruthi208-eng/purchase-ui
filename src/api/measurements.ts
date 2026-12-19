@@ -93,8 +93,10 @@ export interface StyleResult { styleId: string; styleName: string; part: string;
 export interface GarmentRow { student: MeasureStudent; styles: StyleResult[] }
 
 export interface ImportRow { rowNumber: number; cells: Record<string, string | null> }
+export interface StyleChoice { gender: string; standard: string; garmentType: string; styleId?: string | null }
 export interface ImportRequest {
   schoolId?: string; academicYear?: string; fileName?: string; columns: string[]; rows: ImportRow[]; acknowledged?: boolean
+  garments?: GarmentType[]; styleChoices?: StyleChoice[]
 }
 export interface ImportIssue { code: string; message: string; fix: string; field?: string; row?: number; severity: 'ERROR' | 'WARNING' }
 export interface ImportRowResult { rowNumber: number; studentName?: string; admissionNo?: string; status: 'OK' | 'WARNING' | 'ERROR'; issues: ImportIssue[] }
@@ -103,6 +105,19 @@ export interface ImportPreview {
   fileIssues: ImportIssue[]; rows: ImportRowResult[]
 }
 export interface ImportCommit { totalRows: number; savedRows: number; skippedRows: number; createdStudents: number; message: string }
+
+export interface StyleOption { styleId: string; name: string; unconfirmedCount: number }
+export interface PlanGarment { garmentType: GarmentType; options: StyleOption[]; defaultStyleId?: string; problem?: string; fix?: string }
+export interface PlanGroup { gender: string; standard: string; studentCount: number; garments: PlanGarment[] }
+export interface StylePlan { groups: PlanGroup[] }
+export interface DerivedCell { label: string; value?: string; status: string }
+export interface DerivedSample { studentName: string; standard: string; section: string; styleName: string; cells: DerivedCell[] }
+export interface MissingInput { studentName: string; standard: string; section: string; styleName: string; labels: string[] }
+export interface StyleDerivation {
+  styleId: string; styleName: string; studentCount: number; calculatedValues: number; missingValues: number; errorValues: number
+  unconfirmedLabels: string[]; missingInputs: MissingInput[]
+}
+export interface DerivePreview { styles: StyleDerivation[]; sample: DerivedSample[]; studentsWithoutStyle: number }
 
 export interface MissingRow { studentId: string; studentName: string; standard: string; section: string; gender: string; styleName: string; missingLabels: string[] }
 export interface ReportSummary {
@@ -154,6 +169,8 @@ export const measurementsApi = {
 
   previewImport: (r: ImportRequest) => post<ImportPreview>('/import/preview', r),
   commitImport: (r: ImportRequest) => post<ImportCommit>('/import/commit', r),
+  stylePlan: (r: ImportRequest) => post<StylePlan>('/import/style-plan', r),
+  derivePreview: (r: ImportRequest) => post<DerivePreview>('/import/derive-preview', r),
   report: (f: StudentFilters) => get<ReportSummary>('/reports/summary', f),
 }
 

@@ -1,0 +1,69 @@
+import { useState } from 'react'
+import { measurementsApi, type GarmentRow, type GarmentType } from '../../../api/measurements'
+import { schoolsApi } from '../../../api/schools'
+import { ErrorBanner, InfoBanner } from '../ErrorBanner'
+import { describeError } from '../../../utils/measurementErrors'
+import { exportGarmentWorkbook } from '../../../utils/measurementExcel'
+import { requestOf, type StepProps } from './wizardTypes'
+
+const ALL_GARMENTS: GarmentType[] = ['SHIRT', 'PANT', 'COAT', 'PINAFORE_SKIRT']
+
+/** Step 6: save everything in one go, then build the new Excel file. */
+export default function FinishStep({ state, update, back }: StepProps) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<ReturnType<typeof describeError> | null>(null)
+  const [fileMessage, setFileMessage] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null)
+
+  const save = async () => {
+    setBusy(true); setError(null)
+    try { update({ result: await measurementsApi.commitImport({ ...requestOf(state, true), acknowledged: true }) }) }
+    catch (e) { setError(describeError(e)) } finally { setBusy(false) }
+  }
+
+  /** Builds the workbook for exactly the students of this file (not others already stored for the school). */
+  const download = async () => {
+    setBusy(true); setError(null); setFileMessage(null)
+    try {
+      const filter = { schoolId: state.schoolId, academicYear: state.academicYear.trim() }
+      const inFile = new Set((state.built?.rows ?? []).filter(r => state.preview?.rows.find(p => p.rowNumber === r.rowNumber)?.status !== 'ERROR').map(r => r.cells['Admission No']))
+      const [fields, originals, school, ...garments] = await Promise.all([
+        measurementsApi.fields(), measurementsApi.studentsWithValues(filter), schoolsApi.getById(state.schoolId),
+        ...ALL_GARMENTS.map(t => measurementsApi.garment(t, filter)),
+      ])
+      const keep = (rows: GarmentRow[]) => rows.filter(r => inFile.has(r.student.admissionNo))
+      const byGarment: Partial<Record<GarmentType, GarmentRow[]>> = {}
+      ALL_GARMENTS.forEach((t, i) => { byGarment[t] = keep(garments[i] as GarmentRow[]) })
+      const originalRows = originals.filter(o => inFile.has(o.student.admissionNo))
+      const stamp = new Date().toISOString().slice(0, 10)
+      const summary = exportGarmentWorkbook(byGarment, `${school.schoolName.replace(/[^A-Za-z0-9]+/g, '-')}-measurements-${stamp}.xlsx`, { rows: originalRows, fields })
+      setFileMessage(summary.sheets === 0
+        ? { tone: 'warning', text: 'Nothing to put in the file: no student has a style.' }
+        : { tone: summary.studentRows === originalRows.length ? 'success' : 'warning',
+          text: `File created: ${summary.studentRows} of ${originalRows.length} saved students have style sheets, in ${summary.sheets} sheets (including Original Measurements).` })
+    } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
+  }
+
+  return (
+    <>
+      {error && <ErrorBanner message={error.message} fix={error.fix} items={error.items} />}
+      {!state.result ? (
+        <>
+          <InfoBanner>Pressing Save will store {state.preview ? state.preview.okRows + state.preview.warningRows : 0} students with their original measurements, give them the chosen styles and calculate the values.</InfoBanner>
+          <div className="flex gap-2 mt-4">
+            <button className="btn btn-secondary" onClick={back} disabled={busy}>Back</button>
+            <button className="btn btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving… this can take a few seconds' : 'Save and calculate'}</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <InfoBanner tone="success">{state.result.message}</InfoBanner>
+          {fileMessage && <InfoBanner tone={fileMessage.tone}>{fileMessage.text}</InfoBanner>}
+          <div className="text-muted" style={{ fontSize: 14, marginBottom: 12 }}>The new file has the original measurements and one sheet per garment with the worked-out values. Calculated values are blue, hand-edited are purple and missing are yellow.</div>
+          <div className="flex gap-2">
+            <button className="btn btn-primary" onClick={download} disabled={busy}>{busy ? 'Preparing file…' : 'Download Excel file'}</button>
+          </div>
+        </>
+      )}
+    </>
+  )
+}
