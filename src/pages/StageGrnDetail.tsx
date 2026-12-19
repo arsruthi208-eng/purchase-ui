@@ -6,6 +6,7 @@ import { BackButton, Modal, statusBadge } from '../components/ui'
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 import { printStageGrn, downloadStageGrnAsImage } from '../utils/printDc'
+import { exportStageGrnDetail } from '../utils/grnExcel'
 import { Download, Trash2 } from '../icons'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -120,6 +121,9 @@ export default function StageGrnDetail() {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn btn-secondary" onClick={() => printStageGrn(doc)}>Print</button>
+          <button className="btn btn-secondary" onClick={() => {
+            try { exportStageGrnDetail(doc) } catch (e: any) { showError('Export Failed', e.message ?? 'Could not export GRN') }
+          }}><Download size={15} />Export Excel</button>
           <button className="btn btn-secondary" disabled={downloading}
             onClick={async () => { setDownloading(true); try { await downloadStageGrnAsImage(doc) } finally { setDownloading(false) } }}>
             <Download size={15} />{downloading ? 'Preparing…' : 'Download Image'}

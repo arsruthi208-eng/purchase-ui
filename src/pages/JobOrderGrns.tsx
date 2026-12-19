@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, FileText, Trash2 } from '../icons'
+import { Plus, FileText, Trash2, Download } from '../icons'
+import { exportJobOrderGrnList, fetchAll } from '../utils/grnExcel'
 import { jobOrderGrnsApi, type JobOrderGrnSummary } from '../api/jobOrderGrns'
 import { useApiList } from '../hooks/useApiData'
 import { useAlertDialog } from '../hooks/useAlertDialog'
@@ -46,6 +47,15 @@ export default function JobOrderGrns() {
     }, 'Delete'
   )
 
+  const [exporting, setExporting] = useState(false)
+  const exportExcel = async () => {
+    if (displayed.length === 0) { showError('Nothing to Export', 'No GRNs match the current filters.'); return }
+    setExporting(true)
+    try { exportJobOrderGrnList(await fetchAll(displayed, g => jobOrderGrnsApi.getById(g.id))) }
+    catch (e: any) { showError('Export Failed', e.message ?? 'Could not export GRNs') }
+    finally { setExporting(false) }
+  }
+
   return (
     <div className="page">
       {dialog}
@@ -54,7 +64,12 @@ export default function JobOrderGrns() {
           <div className="page-title">Job Order GRN</div>
           <div className="page-subtitle">{grns.length} GRNs</div>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowForm(true)}><Plus size={16} />New GRN</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-secondary" disabled={exporting || loading} onClick={exportExcel}>
+            <Download size={16} />{exporting ? 'Preparing…' : 'Export Excel'}
+          </button>
+          <button className="btn btn-primary" onClick={() => setShowForm(true)}><Plus size={16} />New GRN</button>
+        </div>
       </div>
 
       {showForm && (

@@ -45,6 +45,13 @@ import SchoolOrderDetail from './pages/SchoolOrderDetail'
 import StageGrnPage from './pages/StageGrn'
 import StageGrnDetail from './pages/StageGrnDetail'
 import Users from './pages/Users'
+import MeasureFilterProvider from './context/MeasureFilterContext'
+import CpStudents from './pages/CpStudents'
+import CpOverall from './pages/CpOverall'
+import CpGarment from './pages/CpGarment'
+import CpFormulas from './pages/CpFormulas'
+import CpReports from './pages/CpReports'
+import CpImportExport from './pages/CpImportExport'
 
 export default function App() {
   return (
@@ -104,6 +111,18 @@ export default function App() {
               <Route path="stage-grn" element={<StageGrnPage />} />
               <Route path="stage-grn/:id" element={<StageGrnDetail />} />
               <Route path="users" element={<Users />} />
+              <Route path="cutting-program" element={<MeasureFilterProvider />}>
+                <Route index element={<Navigate to="students" replace />} />
+                <Route path="students" element={<CpStudents />} />
+                <Route path="overall" element={<CpOverall />} />
+                <Route path="shirt" element={<CpGarment garmentType="SHIRT" />} />
+                <Route path="pant" element={<CpGarment garmentType="PANT" />} />
+                <Route path="coat" element={<CpGarment garmentType="COAT" />} />
+                <Route path="pinafore-skirt" element={<CpGarment garmentType="PINAFORE_SKIRT" />} />
+                <Route path="formulas" element={<CpFormulas />} />
+                <Route path="reports" element={<CpReports />} />
+                <Route path="import-export" element={<CpImportExport />} />
+              </Route>
             </Route>
           </Route>
 

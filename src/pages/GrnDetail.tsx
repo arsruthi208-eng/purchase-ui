@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { FileText } from '../icons'
+import { FileText, Download } from '../icons'
+import { exportGrnDetail } from '../utils/grnExcel'
 import { grnApi, type GrnDetail as GrnDetailType } from '../api/grn'
 import { fabricsApi } from '../api/fabrics'
 import { accessoriesApi } from '../api/accessories'
@@ -80,12 +81,17 @@ export default function GrnDetail() {
             <span className={`badge ${statusBadge(grn.status)}`}>{grn.status}</span>
           </div>
         </div>
-        {grn.status !== 'CONFIRMED' && (
-          <button className="btn btn-primary" disabled={actionBusy}
-            onClick={() => showConfirm('Confirm GRN', isAccessory ? 'Please ensure the accessories have been received and stored in the stockroom. This cannot be undone.' : 'Please ensure that the fabric rolls have been received and stored in the stockroom. This cannot be undone.', doConfirmGrn)}>
-            {actionBusy ? 'Confirming…' : 'Confirm GRN'}
-          </button>
-        )}
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-secondary" onClick={() => {
+            try { exportGrnDetail(grn) } catch (e: any) { showError('Export Failed', e.message ?? 'Could not export GRN') }
+          }}><Download size={16} />Export Excel</button>
+          {grn.status !== 'CONFIRMED' && (
+            <button className="btn btn-primary" disabled={actionBusy}
+              onClick={() => showConfirm('Confirm GRN', isAccessory ? 'Please ensure the accessories have been received and stored in the stockroom. This cannot be undone.' : 'Please ensure that the fabric rolls have been received and stored in the stockroom. This cannot be undone.', doConfirmGrn)}>
+              {actionBusy ? 'Confirming…' : 'Confirm GRN'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* ── Section 1: Summary ── */}

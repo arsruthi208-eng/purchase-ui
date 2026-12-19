@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { UsedSourcesNotice } from '../components/UsedSourcesNotice'
 import { dcSubline } from '../utils/dcSubline'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Trash2 } from '../icons'
@@ -227,10 +228,11 @@ export default function AccessoryDcPage() {
               <SearchableSelect
                 value={form.schoolOrderId ?? ''}
                 onChange={v => setForm(p => ({ ...p, schoolOrderId: v || undefined }))}
-                disabled={!usedOrders.ready}
-                placeholder={usedOrders.error ? 'Could not check used sales orders — reopen this form' : usedOrders.loading ? 'Loading…' : 'None'}
+                disabled={usedOrders.loading}
+                placeholder={usedOrders.loading ? 'Loading…' : 'None'}
                 options={confirmedOrders.map(o => ({ value: o.id, label: `${o.orderNumber} — ${o.schoolName}`, sublabel: o.subject }))}
               />
+              <UsedSourcesNotice error={usedOrders.error} onRetry={usedOrders.reload} />
             </div>
           </div>
 

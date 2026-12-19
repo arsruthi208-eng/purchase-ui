@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Trash2 } from '../icons'
+import { Plus, Trash2, Download } from '../icons'
+import { exportStageGrnList } from '../utils/grnExcel'
 import { SearchableSelect } from '../components/ui/SearchableSelect'
 import {
   stageGrnApi,
@@ -140,7 +141,13 @@ export default function StageGrnPage() {
           <div className="page-title">Stage GRN</div>
           <div className="page-subtitle">One GRN per DC — add receipt lines as garments come back, close when fully received</div>
         </div>
-        <button className="btn btn-primary" onClick={openCreate}><Plus size={16} />New Stage GRN</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-secondary" disabled={loading} onClick={() => {
+            if (sorted.length === 0) { showError('Nothing to Export', 'No stage GRNs match the current filters.'); return }
+            try { exportStageGrnList(sorted) } catch (e: any) { showError('Export Failed', e.message ?? 'Could not export GRNs') }
+          }}><Download size={16} />Export Excel</button>
+          <button className="btn btn-primary" onClick={openCreate}><Plus size={16} />New Stage GRN</button>
+        </div>
       </div>
 
       {showForm && (

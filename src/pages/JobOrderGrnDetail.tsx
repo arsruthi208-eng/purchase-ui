@@ -8,6 +8,7 @@ import { useJobOrderGrnConfirm } from '../hooks/useJobOrderGrnConfirm'
 import { BackButton, InfoRow, DocStat, StatsStrip, StatDivider, statusBadge } from '../components/ui'
 import { JobOrderGrnFormModal } from '../components/JobOrderGrnFormModal'
 import { JobOrderGrnBillModal } from '../components/JobOrderGrnBillModal'
+import { exportJobOrderGrnDetail } from '../utils/grnExcel'
 import { printJobOrderGrn, downloadJobOrderGrnAsImage } from '../utils/printJobOrderGrn'
 import { formatInr, formatQty } from '../utils/jobOrderCalc'
 import { shortUnit } from '../utils/units'
@@ -71,6 +72,9 @@ export default function JobOrderGrnDetail() {
           <button className="btn btn-secondary" disabled={docBusy !== null} onClick={() => runDoc('image', downloadJobOrderGrnAsImage)}>
             <Download size={16} />{docBusy === 'image' ? 'Preparing…' : 'Download Image'}
           </button>
+          <button className="btn btn-secondary" onClick={() => {
+            try { exportJobOrderGrnDetail(grn) } catch (e: any) { showError('Export Failed', e.message ?? 'Could not export GRN') }
+          }}><Download size={16} />Export Excel</button>
           {isDraft && <button className="btn btn-secondary" onClick={() => setEditing(true)}><Pencil size={16} />Edit</button>}
           {isDraft && <button className="btn btn-secondary" style={{ color: '#dc2626' }} onClick={deleteGrn}><Trash2 size={16} />Delete</button>}
           {isDraft && (

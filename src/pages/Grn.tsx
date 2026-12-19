@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Trash2 } from '../icons'
+import { Plus, Trash2, Download } from '../icons'
+import { exportGrnList, fetchAll } from '../utils/grnExcel'
 import { SearchableSelect } from '../components/ui/SearchableSelect'
 import { grnApi, type GrnSummary, type CreateGrnRequest, type CreateGrnItemRequest } from '../api/grn'
 import { type RollEntry, fabricRollsApi } from '../api/fabricRolls'
@@ -84,6 +85,7 @@ export default function Grn() {
   const [qtyAuto, setQtyAuto] = useState(true)
 
   const [saving, setSaving] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [error, setError] = useState('')
   const { dialog, showError, showConfirm } = useAlertDialog()
 
@@ -314,6 +316,14 @@ export default function Grn() {
     sortDesc ? b.receivedDate.localeCompare(a.receivedDate) : a.receivedDate.localeCompare(b.receivedDate)
   )
 
+  const exportExcel = async () => {
+    if (sorted.length === 0) { showError('Nothing to Export', 'No GRNs match the current filters.'); return }
+    setExporting(true)
+    try { exportGrnList(await fetchAll(sorted, g => grnApi.getById(g.id))) }
+    catch (e: any) { showError('Export Failed', e.message ?? 'Could not export GRNs') }
+    finally { setExporting(false) }
+  }
+
   return (
     <div className="page">
       {dialog}
@@ -322,7 +332,12 @@ export default function Grn() {
           <div className="page-title">Goods Received Notes</div>
           <div className="page-subtitle">{items.length} GRNs</div>
         </div>
-        <button className="btn btn-primary" onClick={openCreate}><Plus size={16} />New GRN</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-secondary" disabled={exporting || loading} onClick={exportExcel}>
+            <Download size={16} />{exporting ? 'Preparing…' : 'Export Excel'}
+          </button>
+          <button className="btn btn-primary" onClick={openCreate}><Plus size={16} />New GRN</button>
+        </div>
       </div>
 
       {showForm && (

@@ -4,6 +4,7 @@ import { unitDcApi, type UnitDc } from '../api/unitDc'
 import { useApiList } from '../hooks/useApiData'
 import { useUsedDcSources } from '../hooks/useUsedDcSources'
 import type { DcDepartment } from '../api/dcSources'
+import { UsedSourcesNotice } from './UsedSourcesNotice'
 
 export type UnitDcLine = UnitDc['items'][number]
 
@@ -33,7 +34,8 @@ interface Props {
 
 /**
  * Dropdown of Unit (stitching) DCs, DRAFT and CONFIRMED, newest first. A Unit DC that already has a confirmed DC
- * in `department` is hidden; the list stays disabled until the server has said which ones those are.
+ * in `department` is hidden. The list waits for the server's answer; if that check fails it falls back to the
+ * full list with a warning (the server still rejects a duplicate on confirm).
  */
 export function UnitDcPicker({ value, onChange, disabled, department }: Props) {
   const { data: dcs } = useApiList<UnitDc>(() => unitDcApi.list())
@@ -42,10 +44,11 @@ export function UnitDcPicker({ value, onChange, disabled, department }: Props) {
     () => dcs.filter(d => !used.usedIds.has(d.id)).sort((a, b) => b.deliveryDate.localeCompare(a.deliveryDate) || b.dcNumber.localeCompare(a.dcNumber)),
     [dcs, used.usedIds])
   return (
+    <>
     <SearchableSelect
       value={value}
-      disabled={disabled || !used.ready}
-      placeholder={used.error ? 'Could not check used Unit DCs — reopen this form' : used.loading ? 'Loading…' : 'Select unit DC…'}
+      disabled={disabled || used.loading}
+      placeholder={used.loading ? 'Loading…' : 'Select unit DC…'}
       onChange={id => onChange(sorted.find(d => d.id === id) ?? null)}
       options={sorted.map(d => {
         const qty = d.items.reduce((s, i) => s + i.quantity, 0)
@@ -56,5 +59,7 @@ export function UnitDcPicker({ value, onChange, disabled, department }: Props) {
         }
       })}
     />
+    <UsedSourcesNotice error={used.error} onRetry={used.reload} />
+    </>
   )
 }

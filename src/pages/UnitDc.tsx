@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { UsedSourcesNotice } from '../components/UsedSourcesNotice'
 import { dcSubline } from '../utils/dcSubline'
 import { summarizeItems } from '../utils/orderSummary'
 import { useNavigate } from 'react-router-dom'
@@ -188,10 +189,11 @@ export default function UnitDc() {
             <SearchableSelect
               value={form.cuttingOrderId}
               onChange={onCuttingChange}
-              disabled={!usedCuttings.ready}
-              placeholder={usedCuttings.error ? 'Could not check used cutting orders — reopen this form' : usedCuttings.loading ? 'Loading…' : 'Select cutting order'}
+              disabled={usedCuttings.loading}
+              placeholder={usedCuttings.loading ? 'Loading…' : 'Select cutting order'}
               options={cuttings.filter(c => c.status === 'CONFIRMED' && !usedCuttings.usedIds.has(c.id)).map(c => ({ value: c.id, label: `${c.cuttingNumber} — ${c.schoolName}`, sublabel: [c.schoolOrderNumber, summarizeItems(c.items)].filter(Boolean).join(' · ') }))}
             />
+            <UsedSourcesNotice error={usedCuttings.error} onRetry={usedCuttings.reload} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">

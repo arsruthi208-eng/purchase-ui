@@ -60,6 +60,9 @@ api.interceptors.response.use(
       : (error.response?.data?.message ?? 'An unexpected error occurred')
     const err = new Error(message)
     ;(err as any).httpStatus = error.response?.status
+    // Keep the server's plain-words detail (fix, issues) so screens can show what to do next.
+    ;(err as any).errorType = error.response?.data?.type
+    ;(err as any).details = error.response?.data?.details
     return Promise.reject(err)
   }
 )
