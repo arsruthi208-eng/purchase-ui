@@ -49,7 +49,7 @@ export default function StylesStep({ state, update, next, back }: StepProps) {
       {plan && (
         <>
           <div className="text-muted" style={{ margin: '12px 0 8px', fontSize: 13 }}>
-            Styles are suggested for the gender and class of each group. Choose another style, or "Skip" if that garment is not needed for that group.
+            Styles are suggested for the gender and class of each group, but any configured style for that gender can be chosen. Choose "Skip" if that garment is not needed for that group.
           </div>
           <div className="cp-table-wrap" style={{ maxHeight: 420 }}>
             <table className="cp-table">
@@ -64,7 +64,7 @@ export default function StylesStep({ state, update, next, back }: StepProps) {
                         {ga.options.length === 0 ? <span className="cp-field-error" title={ga.fix}>{ga.problem}</span> : (
                           <select value={state.choices[key] ?? ''} style={{ minWidth: 190 }} onChange={e => update({ choices: { ...state.choices, [key]: e.target.value }, derive: null })}>
                             <option value="">Skip</option>
-                            {ga.options.map(o => <option key={o.styleId} value={o.styleId}>{o.name}{o.unconfirmedCount ? ' (formulas to confirm)' : ''}</option>)}
+                            {ga.options.map(o => <option key={o.styleId} value={o.styleId}>{o.name}{o.classRange ? ` (${o.classRange})` : ''}{o.unconfirmedCount ? ' (formulas to confirm)' : ''}</option>)}
                           </select>)}
                       </td>)
                   })}

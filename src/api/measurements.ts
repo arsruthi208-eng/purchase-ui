@@ -107,7 +107,7 @@ export interface MeasurementList {
   studentCount: number; importedBy?: string; createdAt: string
 }
 
-export interface StyleOption { styleId: string; name: string; unconfirmedCount: number }
+export interface StyleOption { styleId: string; name: string; unconfirmedCount: number; classRange?: string }
 export interface PlanGarment { garmentType: GarmentType; options: StyleOption[]; defaultStyleId?: string; problem?: string; fix?: string }
 export interface PlanGroup { gender: string; standard: string; studentCount: number; garments: PlanGarment[] }
 export interface StylePlan { groups: PlanGroup[] }
