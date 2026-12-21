@@ -1,21 +1,19 @@
 import * as XLSX from 'xlsx-js-style'
 import {
-  GARMENT_LABELS, type Cell, type GarmentRow, type GarmentType, type ImportIssue, type ImportRequest, type ImportRowResult,
+  type Cell, type GarmentRow, type GarmentType, type ImportIssue, type ImportRequest, type ImportRowResult,
   type MeasurementField, type MeasureStudent, type StudentValuesRow,
 } from '../api/measurements'
 
-/** Student details shown in every export: the list (LIST n) and the S.No inside it identify a student. */
-const EXPORT_STUDENT_HEADERS = ['School', 'Year', 'List', 'S.No', 'Name', 'Gender', 'Class', 'Section']
+/** Student details shown in every export. School, year and list are the same for the whole file, so they are left out. */
+const EXPORT_STUDENT_HEADERS = ['S.No', 'Name', 'Class', 'Section']
 const IMPORT_STUDENT_HEADERS = ['Student Name', 'Gender', 'Class', 'Section']
 const GARMENT_ORDER: GarmentType[] = ['SHIRT', 'PANT', 'COAT', 'PINAFORE_SKIRT']
-const GENDER_WORDS: Record<string, string> = { BOYS: 'Boys', GIRLS: 'Girls' }
 
 const HEADER_STYLE = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '1E3A5F' } }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true } }
 const CALCULATED_HEADER_STYLE = { ...HEADER_STYLE, fill: { fgColor: { rgb: '2563EB' } } }
 const CALCULATED_CELL_STYLE = { fill: { fgColor: { rgb: 'EEF4FF' } }, font: { bold: true, color: { rgb: '1E3A8A' } } }
 const EDITED_CELL_STYLE = { fill: { fgColor: { rgb: 'F5F3FF' } }, font: { bold: true, color: { rgb: '5B21B6' } } }
 const MISSING_CELL_STYLE = { fill: { fgColor: { rgb: 'FFFBEB' } } }
-const TITLE_STYLE = { font: { bold: true, sz: 13 } }
 
 type Styled = { v: string | number; t: 's' | 'n'; s?: object }
 
@@ -35,7 +33,7 @@ function exportCell(cell: Cell): Styled {
 }
 
 const studentDetailCells = (student: MeasureStudent): Styled[] => [
-  student.schoolName, student.academicYear, `LIST ${student.listNo}`, String(student.serialNo), student.studentName, GENDER_WORDS[student.gender] ?? student.gender,
+  String(student.serialNo), student.studentName,
   student.standard, student.section,
 ].map(v => ({ v, t: 's' as const }))
 
@@ -55,64 +53,74 @@ function sheetFrom(aoa: Styled[][], widths: number[]): XLSX.WorkSheet {
 
 export interface ExportSummary { sheets: number; studentRows: number }
 
+const MAX_SHEET_NAME = 31
+
+/** An Excel sheet name: no forbidden characters, at most 31 characters and different from every earlier name. */
+function uniqueSheetName(wanted: string, taken: Set<string>): string {
+  const clean = wanted.replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim() || 'Sheet'
+  let name = clean.slice(0, MAX_SHEET_NAME).trim()
+  for (let n = 2; taken.has(name.toLowerCase()); n += 1) {
+    const suffix = ` ${n}`
+    name = `${clean.slice(0, MAX_SHEET_NAME - suffix.length).trim()}${suffix}`
+  }
+  taken.add(name.toLowerCase())
+  return name
+}
+
 /**
- * Separate Shirt, Pant, Coat and Pinafore & Skirt sheets (one block per style) plus one combined sheet.
+ * One sheet for each worked sheet of the uploaded file and style, named like the school's own sheet
+ * (for example "I TO V BOYS Boys Shirt"), plus the original measurements.
+ * `sourceOf` tells which sheet of the uploaded file a student came from.
  * Returns how many students were written so the screen can show it next to the count the user selected.
  */
 export function exportGarmentWorkbook(
-  byGarment: Partial<Record<GarmentType, GarmentRow[]>>, fileName: string, originals?: { rows: StudentValuesRow[]; fields: MeasurementField[] }
+  byGarment: Partial<Record<GarmentType, GarmentRow[]>>, fileName: string, originals?: { rows: StudentValuesRow[]; fields: MeasurementField[] },
+  sourceOf?: (student: MeasureStudent) => string | undefined
 ): ExportSummary {
   const workbook = XLSX.utils.book_new()
-  let studentRows = 0
   let sheets = 0
-  const combined = new Map<string, { row: GarmentRow; cells: Map<string, Cell> }>()
-  const combinedColumns: string[] = []
+  const seen = new Set<string>()
+  const taken = new Set<string>(['original measurements'])
 
-  GARMENT_ORDER.forEach(type => {
-    const rows = byGarment[type] ?? []
-    const styleIds = Array.from(new Set(rows.flatMap(r => r.styles.map(s => s.styleId))))
-    if (styleIds.length === 0) return
-    const aoa: Styled[][] = []
-    styleIds.forEach(styleId => {
-      const members = rows.filter(r => r.styles.some(s => s.styleId === styleId))
-      const first = members[0].styles.find(s => s.styleId === styleId)!
-      aoa.push([{ v: `${first.styleName} (${members.length} students)`, t: 's', s: TITLE_STYLE }])
-      aoa.push([...EXPORT_STUDENT_HEADERS.map(h => headerCell(h)), ...first.cells.map(c => headerCell(c.label, c.origin === 'CALCULATED'))])
-      members.forEach(member => {
-        const result = member.styles.find(s => s.styleId === styleId)!
-        aoa.push([...studentCells(member), ...result.cells.map(exportCell)])
-        studentRows += 1
-        const entry = combined.get(member.student.id) ?? { row: member, cells: new Map<string, Cell>() }
-        result.cells.forEach(c => {
-          const key = `${GARMENT_LABELS[type]} - ${result.styleName} - ${c.label}`
-          if (!combinedColumns.includes(key)) combinedColumns.push(key)
-          entry.cells.set(key, c)
-        })
-        combined.set(member.student.id, entry)
-      })
-      aoa.push([])
-    })
-    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [26, 10, 24, 9, 8, 9, ...Array(12).fill(11)]), GARMENT_LABELS[type].replace('&', 'and').slice(0, 31))
+  interface Group { source: string; sourceIndex: number; garmentIndex: number; styleId: string; members: GarmentRow[] }
+  const groups: Group[] = []
+  const sourceOrder: string[] = []
+  GARMENT_ORDER.forEach((type, garmentIndex) => {
+    ;(byGarment[type] ?? []).forEach(row => row.styles.forEach(style => {
+      const source = sourceOf?.(row.student) ?? ''
+      if (!sourceOrder.includes(source)) sourceOrder.push(source)
+      let group = groups.find(g => g.source === source && g.garmentIndex === garmentIndex && g.styleId === style.styleId)
+      if (!group) { group = { source, sourceIndex: 0, garmentIndex, styleId: style.styleId, members: [] }; groups.push(group) }
+      group.members.push(row)
+    }))
+  })
+  groups.forEach(g => { g.sourceIndex = sourceOrder.indexOf(g.source) })
+  groups.sort((a, b) => a.sourceIndex - b.sourceIndex || a.garmentIndex - b.garmentIndex)
+
+  groups.forEach(group => {
+    const result = (m: GarmentRow) => m.styles.find(st => st.styleId === group.styleId)!
+    const first = result(group.members[0])
+    const aoa: Styled[][] = [
+      [...EXPORT_STUDENT_HEADERS.map(h => headerCell(h)), ...first.cells.map(c => headerCell(c.label, c.origin === 'CALCULATED'))],
+      ...group.members.map(member => [...studentCells(member), ...result(member).cells.map(exportCell)]),
+    ]
+    group.members.forEach(m => seen.add(m.student.id))
+    const name = uniqueSheetName(group.source ? `${group.source} ${first.styleName}` : first.styleName, taken)
+    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [6, 26, 8, 9, ...Array(12).fill(11)]), name)
     sheets += 1
   })
 
-  if (combined.size > 0) {
-    const aoa: Styled[][] = [[...EXPORT_STUDENT_HEADERS.map(h => headerCell(h)), ...combinedColumns.map(c => headerCell(c, true))]]
-    combined.forEach(({ row, cells }) => aoa.push([...studentCells(row), ...combinedColumns.map(c => cells.has(c) ? exportCell(cells.get(c)!) : ({ v: '', t: 's' as const }))]))
-    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [26, 10, 24, 9, 8, 9, ...combinedColumns.map(() => 14)]), 'All Garments')
-    sheets += 1
-  }
   if (sheets === 0) return { sheets: 0, studentRows: 0 }
   if (originals && originals.rows.length > 0) {
     const used = originals.fields.filter(f => f.isMaster && f.active && originals.rows.some(r => r.values[f.code] != null))
     const aoa: Styled[][] = [[...EXPORT_STUDENT_HEADERS.map(h => headerCell(h)), ...used.map(f => headerCell(f.label))]]
     originals.rows.forEach(({ student, values }) => aoa.push([...studentDetailCells(student),
       ...used.map(f => (values[f.code] != null ? asNumberOrText(values[f.code]) : { v: '', t: 's' as const, s: MISSING_CELL_STYLE }))]))
-    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [26, 10, 24, 9, 8, 14, ...used.map(() => 9)]), 'Original Measurements')
+    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [6, 26, 8, 9, ...used.map(() => 9)]), 'Original Measurements')
     workbook.SheetNames.unshift(workbook.SheetNames.pop()!)
   }
   saveWorkbook(workbook, fileName)
-  return { sheets, studentRows: combined.size }
+  return { sheets, studentRows: seen.size }
 }
 
 /** Blank import template: student columns followed by one column per body measurement, with an instructions sheet. */

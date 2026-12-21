@@ -40,7 +40,7 @@ function ExportSection() {
     <div className="card" style={{ padding: 0 }}>
       <div style={{ padding: '20px 20px 0' }}>
         <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>Export to Excel</div>
-        <div className="text-muted" style={{ fontSize: 13 }}>Separate sheets for Shirt, Pant, Coat and Pinafore &amp; Skirt, plus one combined sheet. Calculated values are blue, edited values are purple, missing values are yellow.</div>
+        <div className="text-muted" style={{ fontSize: 13 }}>Separate sheets for Shirt, Pant, Coat and Pinafore &amp; Skirt, plus the original measurements. Calculated values are blue, edited values are purple, missing values are yellow.</div>
       </div>
       <MeasureFilters showSearch={false} />
       <div style={{ padding: 20 }}>

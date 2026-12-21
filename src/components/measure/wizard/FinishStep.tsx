@@ -31,8 +31,11 @@ export default function FinishStep({ state, update, back }: StepProps) {
       ])
       const byGarment: Partial<Record<GarmentType, GarmentRow[]>> = {}
       ALL_GARMENTS.forEach((t, i) => { byGarment[t] = garments[i] as GarmentRow[] })
+      // Saved students are numbered in the order of the rows that passed the check, so S.No tells which sheet of the file a student came from.
+      const savedRows = (state.built?.rows ?? []).filter(r => state.preview?.rows.find(p => p.rowNumber === r.rowNumber)?.status !== 'ERROR')
+      const sourceOf = (student: { serialNo: number }) => state.built?.origins.get(savedRows[student.serialNo - 1]?.rowNumber ?? -1)?.sheet
       const stamp = new Date().toISOString().slice(0, 10)
-      const summary = exportGarmentWorkbook(byGarment, `${school.schoolName.replace(/[^A-Za-z0-9]+/g, '-')}-LIST-${state.listNo}-${stamp}.xlsx`, { rows: originalRows, fields })
+      const summary = exportGarmentWorkbook(byGarment, `${school.schoolName.replace(/[^A-Za-z0-9]+/g, '-')}-LIST-${state.listNo}-${stamp}.xlsx`, { rows: originalRows, fields }, sourceOf)
       setFileMessage(summary.sheets === 0
         ? { tone: 'warning', text: 'Nothing to put in the file: no student has a style.' }
         : { tone: summary.studentRows === originalRows.length ? 'success' : 'warning',
