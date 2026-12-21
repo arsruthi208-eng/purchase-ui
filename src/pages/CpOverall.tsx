@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { measurementsApi, type AuditEntry, type MeasurementField, type StudentValuesRow } from '../api/measurements'
+import { measurementsApi, type AuditEntry, type MeasurementField, type StudentFilters, type StudentValuesRow } from '../api/measurements'
 import { LoadError, Modal } from '../components/ui'
 import MeasureFilters from '../components/measure/MeasureFilters'
 import { ErrorBanner, InfoBanner } from '../components/measure/ErrorBanner'
@@ -27,7 +27,9 @@ export default function CpOverall() {
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({})
   const [saving, setSaving] = useState<string | null>(null)
   const [rowError, setRowError] = useState<Record<string, ReturnType<typeof describeError>>>({})
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
+  /** Nothing is loaded until the user presses Show students; this holds the filters that were applied. */
+  const [applied, setApplied] = useState<StudentFilters | null>(null)
   const [loadError, setLoadError] = useState('')
   const [notice, setNotice] = useState('')
   const [history, setHistory] = useState<{ name: string; entries: AuditEntry[] } | null>(null)
@@ -35,11 +37,12 @@ export default function CpOverall() {
   const masterFields = useMemo(() => fields.filter(f => f.isMaster && f.active), [fields])
 
   const load = useCallback(() => {
+    if (!applied) return
     setLoading(true); setLoadError('')
-    Promise.all([measurementsApi.studentsWithValues(filters), measurementsApi.fields()])
+    Promise.all([measurementsApi.studentsWithValues(applied), measurementsApi.fields()])
       .then(([r, f]) => { setRows(r); setFields(f); setDrafts({}) })
       .catch((e: Error) => setLoadError(e.message)).finally(() => setLoading(false))
-  }, [filters])
+  }, [applied])
   useEffect(load, [load])
 
   const valueOf = (row: StudentValuesRow, code: string) => drafts[row.student.id]?.[code] ?? row.values[code] ?? ''
@@ -105,12 +108,16 @@ export default function CpOverall() {
       )}
       <div className="card">
         <MeasureFilters />
+        <div style={{ padding: '0 16px 12px' }}>
+          <button className="btn btn-primary" disabled={!filters.schoolId} onClick={() => { setNotice(''); setApplied({ ...filters }) }}>Show students</button>
+          {!filters.schoolId && <span className="text-muted" style={{ marginLeft: 12, fontSize: 13 }}>Choose a school first. Narrow it with List, Class or Section if you like.</span>}
+        </div>
         <div className="cp-legend">
           <span><i style={{ background: '#fff' }} />Original value</span>
           <span><i style={{ background: '#eff6ff', borderColor: '#2563eb' }} />Changed, not saved</span>
           <span><i style={{ background: '#fffbeb' }} />Not entered (stays blank, never zero)</span>
         </div>
-        {loadError ? <LoadError message={loadError} onRetry={load} /> : loading ? <div className="loading">Loading…</div> : (
+        {!applied ? <div className="empty-state">Choose the school and any other filters, then press Show students. No students are loaded until then.</div> : loadError ? <LoadError message={loadError} onRetry={load} /> : loading ? <div className="loading">Loading…</div> : (
           <div className="cp-table-wrap">
             <table className="cp-table">
               <thead><tr>

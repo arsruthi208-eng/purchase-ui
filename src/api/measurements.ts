@@ -120,12 +120,6 @@ export interface StyleDerivation {
 }
 export interface DerivePreview { styles: StyleDerivation[]; sample: DerivedSample[]; studentsWithoutStyle: number }
 
-export interface MissingRow { studentId: string; studentName: string; standard: string; section: string; gender: string; styleName: string; missingLabels: string[] }
-export interface ReportSummary {
-  studentCount: number; studentsWithoutStyle: number; studentsWithMissing: number
-  unconfirmedFormulaCount: number; manualOverrideCount: number; missing: MissingRow[]
-}
-
 // ---- Calls -------------------------------------------------------------------------------------
 
 const get = <T>(url: string, params?: object) => api.get<T>(BASE + url, { params }).then(r => r.data)
@@ -171,7 +165,6 @@ export const measurementsApi = {
   derivePreview: (r: ImportRequest) => post<DerivePreview>('/import/derive-preview', r),
   lists: (schoolId: string, academicYear: string) => get<MeasurementList[]>('/lists', { schoolId, academicYear }),
   deleteList: (id: string) => del(`/lists/${id}`),
-  report: (f: StudentFilters) => get<ReportSummary>('/reports/summary', f),
 }
 
 export const GARMENT_LABELS: Record<GarmentType, string> = {

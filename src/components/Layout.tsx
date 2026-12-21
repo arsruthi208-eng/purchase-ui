@@ -4,7 +4,7 @@ import { authApi, compressImage } from '../api/auth'
 import {
   LayoutDashboard, School, Users, Palette,
   Layers, Package, ShoppingCart, ClipboardList, Scissors,
-  SendHorizonal, Factory, Archive, PackageCheck, MapPin, SchoolOrderIcon, Printer, UserRound, FileText, Download
+  SendHorizonal, Factory, Archive, PackageCheck, MapPin, SchoolOrderIcon, Printer, UserRound, Download
 } from '../icons'
 import logo from '../assets/apple-uniformm-logo.png'
 import tabLogo from '../assets/apple-uniformm-logo-light.png'
@@ -69,7 +69,6 @@ const ALL_NAV: NavItem[] = [
   { to: '/cutting-program/pinafore-skirt', icon: Scissors, label: 'Pinafore & Skirt',     color: '#f97316', roles: ['ADMIN'] },
   { to: '/cutting-program/formulas',  icon: Layers,        label: 'Formula Management',   color: '#0891b2', roles: ['ADMIN'] },
   { to: '/cutting-program/import-export', icon: Download,  label: 'Export',               color: '#64748b', roles: ['ADMIN'] },
-  { to: '/cutting-program/reports',   icon: FileText,      label: 'Reports',              color: '#16a34a', roles: ['ADMIN'] },
 
   { section: 'Stock' },
   { to: '/stock', icon: Archive, label: 'Stock Entries', color: '#16a34a',

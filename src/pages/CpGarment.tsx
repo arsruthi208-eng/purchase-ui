@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  measurementsApi, GARMENT_LABELS, GENDER_LABELS, type Cell, type GarmentRow, type GarmentStyle, type GarmentType,
+  measurementsApi, GARMENT_LABELS, GENDER_LABELS, type Cell, type GarmentRow, type GarmentStyle, type GarmentType, type StudentFilters,
 } from '../api/measurements'
 import { LoadError } from '../components/ui'
 import MeasureFilters from '../components/measure/MeasureFilters'
@@ -56,8 +56,15 @@ function CellView({ cell, editing, onEdit, onSave, onReset, onCancel, draft, set
   )
 }
 
+/** A fresh page for each garment, so the chosen filters never carry over from another garment's page. */
 export default function CpGarment({ garmentType }: { garmentType: GarmentType }) {
+  return <GarmentPage key={garmentType} garmentType={garmentType} />
+}
+
+function GarmentPage({ garmentType }: { garmentType: GarmentType }) {
   const { filters } = useMeasureFilters()
+  /** Students are not loaded until the user presses Show students; this holds the filters that were applied. */
+  const [applied, setApplied] = useState<StudentFilters | null>(null)
   const [styles, setStyles] = useState<GarmentStyle[]>([])
   const [rows, setRows] = useState<GarmentRow[]>([])
   const [styleId, setStyleId] = useState('')
@@ -70,10 +77,10 @@ export default function CpGarment({ garmentType }: { garmentType: GarmentType })
 
   const load = useCallback(() => {
     setLoading(true); setLoadError('')
-    Promise.all([measurementsApi.styles(garmentType), measurementsApi.garment(garmentType, filters)])
+    Promise.all([measurementsApi.styles(garmentType), applied ? measurementsApi.garment(garmentType, applied) : Promise.resolve<GarmentRow[]>([])])
       .then(([s, r]) => { setStyles(s); setRows(r); setStyleId(cur => s.some(x => x.id === cur) ? cur : (s[0]?.id ?? '')) })
       .catch((e: Error) => setLoadError(e.message)).finally(() => setLoading(false))
-  }, [garmentType, filters])
+  }, [garmentType, applied])
   useEffect(() => { setEditCell(null); load() }, [load])
 
   const style = styles.find(s => s.id === styleId)
@@ -97,12 +104,16 @@ export default function CpGarment({ garmentType }: { garmentType: GarmentType })
       {notice && <InfoBanner tone="success">{notice}</InfoBanner>}
       {error && <ErrorBanner message={error.message} fix={error.fix} items={error.items} onClose={() => setError(null)} />}
       {applying && style && (
-        <ApplyDialog style={style} initial={filters} onClose={() => setApplying(false)}
+        <ApplyDialog style={style} initial={applied ?? filters} onClose={() => setApplying(false)}
           onDone={m => { setApplying(false); setNotice(m); load() }} />
       )}
 
       <div className="card">
         <MeasureFilters />
+        <div style={{ padding: '0 16px 12px' }}>
+          <button className="btn btn-primary" disabled={!filters.schoolId} onClick={() => { setNotice(''); setEditCell(null); setApplied({ ...filters }) }}>Show students</button>
+          {!filters.schoolId && <span className="text-muted" style={{ marginLeft: 12, fontSize: 13 }}>Choose a school first. Narrow it with List, Class or Section if you like.</span>}
+        </div>
         <div className="cp-tabs">
           {styles.map(s => (
             <button key={s.id} className={`cp-tab ${s.id === styleId ? 'active' : ''}`} onClick={() => { setStyleId(s.id); setEditCell(null) }}>
@@ -127,6 +138,8 @@ export default function CpGarment({ garmentType }: { garmentType: GarmentType })
         </div>
         {loadError ? <LoadError message={loadError} onRetry={load} /> : loading ? <div className="loading">Loading…</div> : !style ? (
           <div className="empty-state">No styles for {GARMENT_LABELS[garmentType]} yet. Add one in Formula Management.</div>
+        ) : !applied ? (
+          <div className="empty-state">Choose the school and any other filters, then press Show students. No students are loaded until then.</div>
         ) : (
           <div className="cp-table-wrap">
             <table className="cp-table">
@@ -164,7 +177,7 @@ export default function CpGarment({ garmentType }: { garmentType: GarmentType })
             </table>
           </div>
         )}
-        {style && waiting > 0 && !loading && (
+        {style && applied && waiting > 0 && !loading && (
           <div className="text-muted" style={{ padding: '10px 18px', fontSize: 13 }}>
             {waiting} other student{waiting === 1 ? '' : 's'} in this filter {waiting === 1 ? 'does' : 'do'} not have {style.name}.
           </div>

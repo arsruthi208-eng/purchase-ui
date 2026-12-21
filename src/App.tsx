@@ -50,7 +50,6 @@ import CpWizard from './pages/CpWizard'
 import CpOverall from './pages/CpOverall'
 import CpGarment from './pages/CpGarment'
 import CpFormulas from './pages/CpFormulas'
-import CpReports from './pages/CpReports'
 import CpImportExport from './pages/CpImportExport'
 
 export default function App() {
@@ -121,7 +120,7 @@ export default function App() {
                 <Route path="coat" element={<CpGarment garmentType="COAT" />} />
                 <Route path="pinafore-skirt" element={<CpGarment garmentType="PINAFORE_SKIRT" />} />
                 <Route path="formulas" element={<CpFormulas />} />
-                <Route path="reports" element={<CpReports />} />
+                <Route path="reports" element={<Navigate to="/cutting-program/wizard" replace />} />
                 <Route path="import-export" element={<CpImportExport />} />
               </Route>
             </Route>
