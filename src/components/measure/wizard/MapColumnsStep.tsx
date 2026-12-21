@@ -52,7 +52,7 @@ export default function MapColumnsStep({ state, update, next, back }: StepProps)
                     <td>
                       <select value={plan.targets[col]} style={{ maxWidth: 240 }} onChange={e => setTarget(plan, col, e.target.value)}>
                         <optgroup label="Student details">
-                          {[TARGET.NAME, TARGET.GENDER, TARGET.CLASS, TARGET.SECTION].map(t => <option key={t} value={t}>{TARGET_LABELS[t]}</option>)}
+                          {[TARGET.NAME, TARGET.GENDER, TARGET.CLASS, TARGET.SECTION, TARGET.QTY].map(t => <option key={t} value={t}>{TARGET_LABELS[t]}</option>)}
                         </optgroup>
                         <optgroup label="Measurements">
                           {fields.filter(f => f.isMaster && f.active).map(f => <option key={f.code} value={f.code}>{f.label} ({f.code})</option>)}

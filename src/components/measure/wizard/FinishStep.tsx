@@ -3,7 +3,7 @@ import { measurementsApi, type GarmentRow, type GarmentType } from '../../../api
 import { schoolsApi } from '../../../api/schools'
 import { ErrorBanner, InfoBanner } from '../ErrorBanner'
 import { describeError } from '../../../utils/measurementErrors'
-import { exportGarmentWorkbook } from '../../../utils/measurementExcel'
+import { exportGarmentWorkbook, summaryNote } from '../../../utils/measurementExcel'
 import { requestOf, type StepProps } from './wizardTypes'
 
 const ALL_GARMENTS: GarmentType[] = ['SHIRT', 'PANT', 'COAT', 'PINAFORE_SKIRT']
@@ -38,8 +38,8 @@ export default function FinishStep({ state, update, back }: StepProps) {
       const summary = exportGarmentWorkbook(byGarment, `${school.schoolName.replace(/[^A-Za-z0-9]+/g, '-')}-LIST-${state.listNo}-${stamp}.xlsx`, { rows: originalRows, fields }, sourceOf)
       setFileMessage(summary.sheets === 0
         ? { tone: 'warning', text: 'Nothing to put in the file: no student has a style.' }
-        : { tone: summary.studentRows === originalRows.length ? 'success' : 'warning',
-          text: `File created: ${summary.studentRows} of ${originalRows.length} saved students have style sheets, in ${summary.sheets} sheets (including Original Measurements).` })
+        : { tone: summary.studentRows === originalRows.length && summary.skippedInSummaries === 0 && summary.notSummarised.length === 0 ? 'success' : 'warning',
+          text: `File created: ${summary.studentRows} of ${originalRows.length} saved students have style sheets, in ${summary.sheets} style sheets, each followed by its summary (${summary.summarySheets} summaries), plus Original Measurements.${summaryNote(summary)}` })
     } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
   }
 
@@ -58,7 +58,7 @@ export default function FinishStep({ state, update, back }: StepProps) {
         <>
           <InfoBanner tone="success">{state.result.message}</InfoBanner>
           {fileMessage && <InfoBanner tone={fileMessage.tone}>{fileMessage.text}</InfoBanner>}
-          <div className="text-muted" style={{ fontSize: 14, marginBottom: 12 }}>The new file has the original measurements and one sheet per garment with the worked-out values. Calculated values are blue, hand-edited are purple and missing are yellow.</div>
+          <div className="text-muted" style={{ fontSize: 14, marginBottom: 12 }}>The new file has the original measurements and one sheet per style with the worked-out values, each followed by a summary sheet counting students per width and length. Calculated values are blue, hand-edited are purple and missing are yellow.</div>
           <div className="flex gap-2">
             <button className="btn btn-primary" onClick={download} disabled={busy}>{busy ? 'Preparing file…' : 'Download Excel file'}</button>
           </div>

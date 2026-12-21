@@ -21,7 +21,7 @@ export interface FieldRequest {
 
 export interface MeasureStudent {
   id: string; schoolId: string; schoolName: string; academicYear: string; studentName: string
-  serialNo: number; batchId: string; listNo: number; gender: Gender; standard: string; section: string; version: number; enteredCount: number; missingCodes: string[]
+  serialNo: number; qty?: number; batchId: string; listNo: number; gender: Gender; standard: string; section: string; version: number; enteredCount: number; missingCodes: string[]
 }
 
 export interface StudentValuesRow { student: MeasureStudent; values: Record<string, string> }

@@ -3,10 +3,11 @@ import {
   type Cell, type GarmentRow, type GarmentType, type ImportIssue, type ImportRequest, type ImportRowResult,
   type MeasurementField, type MeasureStudent, type StudentValuesRow,
 } from '../api/measurements'
+import { buildStyleSummary, type StyleSummary } from './styleSummary'
 
 /** Student details shown in every export. School, year and list are the same for the whole file, so they are left out. */
-const EXPORT_STUDENT_HEADERS = ['S.No', 'Name', 'Class', 'Section']
-const IMPORT_STUDENT_HEADERS = ['Student Name', 'Gender', 'Class', 'Section']
+const EXPORT_STUDENT_HEADERS = ['S.No', 'Name', 'Class', 'Section', 'Qty']
+const IMPORT_STUDENT_HEADERS = ['Student Name', 'Gender', 'Class', 'Section', 'Qty']
 const GARMENT_ORDER: GarmentType[] = ['SHIRT', 'PANT', 'COAT', 'PINAFORE_SKIRT']
 
 const HEADER_STYLE = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '1E3A5F' } }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true } }
@@ -32,10 +33,11 @@ function exportCell(cell: Cell): Styled {
   return cell.origin === 'CALCULATED' ? { ...base, s: CALCULATED_CELL_STYLE } : base
 }
 
+/** Qty is a whole number, or an empty cell when the school gave none; the column is always present. */
 const studentDetailCells = (student: MeasureStudent): Styled[] => [
-  String(student.serialNo), student.studentName,
-  student.standard, student.section,
-].map(v => ({ v, t: 's' as const }))
+  ...[String(student.serialNo), student.studentName, student.standard, student.section].map(v => ({ v, t: 's' as const })),
+  student.qty != null ? { v: student.qty, t: 'n' as const } : { v: '', t: 's' as const },
+]
 
 const studentCells = (row: GarmentRow): Styled[] => studentDetailCells(row.student)
 
@@ -51,9 +53,42 @@ function sheetFrom(aoa: Styled[][], widths: number[]): XLSX.WorkSheet {
   return sheet
 }
 
-export interface ExportSummary { sheets: number; studentRows: number }
+/** `sheets` counts style sheets only; each style sheet is followed by one summary sheet (`summarySheets`). */
+export interface ExportSummary {
+  sheets: number; studentRows: number; summarySheets: number
+  /** Students left out of a summary because a key measurement has no value. */
+  skippedInSummaries: number
+  /** Style sheets that got no summary, with the reason. */
+  notSummarised: string[]
+}
 
 const MAX_SHEET_NAME = 31
+const SUMMARY_SUFFIX = ' Summary'
+
+/** Plain-words warning about summaries that are incomplete, or an empty string. */
+export function summaryNote(s: ExportSummary): string {
+  const parts: string[] = []
+  if (s.skippedInSummaries > 0) parts.push(`${s.skippedInSummaries} student${s.skippedInSummaries === 1 ? ' is' : 's are'} listed as "Not included" in summaries because a key measurement has no value.`)
+  if (s.notSummarised.length > 0) parts.push(`No summary for: ${s.notSummarised.join('; ')}.`)
+  return parts.length ? ` ${parts.join(' ')}` : ''
+}
+
+const TOTAL_STYLE = { font: { bold: true }, fill: { fgColor: { rgb: 'E5E7EB' } } }
+
+/** Summary table: the two key measurements, the student count, a total, and any students that could not be counted. */
+function summaryCells(summary: StyleSummary): Styled[][] {
+  const num = (v: number, s?: object): Styled => ({ v, t: 'n', s })
+  const txt = (v: string, s?: object): Styled => ({ v, t: 's', s })
+  const aoa: Styled[][] = [[headerCell(summary.firstLabel), headerCell(summary.secondLabel), headerCell('Qty')]]
+  summary.rows.forEach(r => aoa.push([num(r.first), num(r.second), num(r.count)]))
+  aoa.push([txt('Total', TOTAL_STYLE), txt('', TOTAL_STYLE), num(summary.total, TOTAL_STYLE)])
+  if (summary.skipped.length > 0) {
+    aoa.push([], [txt('Not included (no value for a key measurement)', { font: { bold: true } })])
+    aoa.push([headerCell('S.No'), headerCell('Name'), headerCell(''), headerCell('Reason')])
+    summary.skipped.forEach(s => aoa.push([txt(String(s.serialNo)), txt(s.studentName), txt(''), txt(s.reason)]))
+  }
+  return aoa
+}
 
 /** An Excel sheet name: no forbidden characters, at most 31 characters and different from every earlier name. */
 function uniqueSheetName(wanted: string, taken: Set<string>): string {
@@ -79,6 +114,9 @@ export function exportGarmentWorkbook(
 ): ExportSummary {
   const workbook = XLSX.utils.book_new()
   let sheets = 0
+  let summarySheets = 0
+  let skippedInSummaries = 0
+  const notSummarised: string[] = []
   const seen = new Set<string>()
   const taken = new Set<string>(['original measurements'])
 
@@ -106,21 +144,29 @@ export function exportGarmentWorkbook(
     ]
     group.members.forEach(m => seen.add(m.student.id))
     const name = uniqueSheetName(group.source ? `${group.source} ${first.styleName}` : first.styleName, taken)
-    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [6, 26, 8, 9, ...Array(12).fill(11)]), name)
+    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [6, 26, 8, 9, 6, ...Array(12).fill(11)]), name)
     sheets += 1
+
+    const garmentType = GARMENT_ORDER[group.garmentIndex]
+    const built = buildStyleSummary(garmentType, group.styleId, group.members)
+    if (!built.ok) { notSummarised.push(`${name}: ${built.reason}`); return }
+    const summaryName = uniqueSheetName(`${name.slice(0, MAX_SHEET_NAME - SUMMARY_SUFFIX.length).trim()}${SUMMARY_SUFFIX}`, taken)
+    XLSX.utils.book_append_sheet(workbook, sheetFrom(summaryCells(built.summary), [10, 10, 8, 30, 30]), summaryName)
+    summarySheets += 1
+    skippedInSummaries += built.summary.skipped.length
   })
 
-  if (sheets === 0) return { sheets: 0, studentRows: 0 }
+  if (sheets === 0) return { sheets: 0, studentRows: 0, summarySheets: 0, skippedInSummaries: 0, notSummarised: [] }
   if (originals && originals.rows.length > 0) {
     const used = originals.fields.filter(f => f.isMaster && f.active && originals.rows.some(r => r.values[f.code] != null))
     const aoa: Styled[][] = [[...EXPORT_STUDENT_HEADERS.map(h => headerCell(h)), ...used.map(f => headerCell(f.label))]]
     originals.rows.forEach(({ student, values }) => aoa.push([...studentDetailCells(student),
       ...used.map(f => (values[f.code] != null ? asNumberOrText(values[f.code]) : { v: '', t: 's' as const, s: MISSING_CELL_STYLE }))]))
-    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [6, 26, 8, 9, ...used.map(() => 9)]), 'Original Measurements')
+    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [6, 26, 8, 9, 6, ...used.map(() => 9)]), 'Original Measurements')
     workbook.SheetNames.unshift(workbook.SheetNames.pop()!)
   }
   saveWorkbook(workbook, fileName)
-  return { sheets, studentRows: seen.size }
+  return { sheets, studentRows: seen.size, summarySheets, skippedInSummaries, notSummarised }
 }
 
 /** Blank import template: student columns followed by one column per body measurement, with an instructions sheet. */
@@ -128,16 +174,16 @@ export function downloadImportTemplate(fields: MeasurementField[]) {
   const masters = fields.filter(f => f.isMaster && f.active)
   const header: Styled[] = [...IMPORT_STUDENT_HEADERS, ...masters.map(f => f.code)].map(h => headerCell(h))
   const example: Styled[] = [
-    ...['Example Student', 'A1001', 'Boys', 'V', 'A'].map(v => ({ v, t: 's' as const })),
+    ...['Example Student', 'Boys', 'V', 'A', '2'].map(v => ({ v, t: 's' as const })),
     ...masters.map(() => ({ v: '', t: 's' as const })),
   ]
   const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, sheetFrom([header, example], [24, 14, 10, 8, 9, ...masters.map(() => 8)]), 'Students')
+  XLSX.utils.book_append_sheet(workbook, sheetFrom([header, example], [24, 10, 8, 9, 6, ...masters.map(() => 8)]), 'Students')
   const help = [
     ['How to fill this sheet'],
     ['1. Pick the school and academic year on the Import page. They are not typed in the sheet.'],
     ['2. Fill one row per student. Delete the example row.'],
-    ['3. Gender: Boys or Girls. Class: LKG, UKG or I to XII. Section: A, B, C ...'],
+    ['3. Gender: Boys or Girls. Class and Section: any text, kept as written. Qty: a whole number such as 2 or 3, or leave blank.'],
     ['4. Leave a measurement empty if it was not taken. Do not type 0.'],
     ['Measurement codes and allowed ranges:'],
     ...masters.map(f => [`${f.code} = ${f.label}`, f.minValue != null || f.maxValue != null ? `${f.minValue ?? ''} to ${f.maxValue ?? ''} ${f.unit}` : f.unit]),

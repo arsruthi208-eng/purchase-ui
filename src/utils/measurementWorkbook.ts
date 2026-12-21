@@ -3,16 +3,16 @@ import type { ImportRow, MeasurementField } from '../api/measurements'
 
 /** What an Excel column means to the system. Anything else is a measurement code such as CH. */
 export const TARGET = {
-  NAME: 'NAME', GENDER: 'GENDER', CLASS: 'CLASS', SECTION: 'SECTION', IGNORE: 'IGNORE',
+  NAME: 'NAME', GENDER: 'GENDER', CLASS: 'CLASS', SECTION: 'SECTION', QTY: 'QTY', IGNORE: 'IGNORE',
 } as const
 
 export const TARGET_LABELS: Record<string, string> = {
-  NAME: 'Student name', GENDER: 'Gender', CLASS: 'Class', SECTION: 'Section', IGNORE: 'Ignore this column',
+  NAME: 'Student name', GENDER: 'Gender', CLASS: 'Class', SECTION: 'Section', QTY: 'Qty (quantity)', IGNORE: 'Ignore this column',
 }
 
 /** The headers the server reads. The browser renames each sheet's own headers to these. */
 const SERVER_HEADER: Record<string, string> = {
-  NAME: 'Student Name', GENDER: 'Gender', CLASS: 'Class', SECTION: 'Section',
+  NAME: 'Student Name', GENDER: 'Gender', CLASS: 'Class', SECTION: 'Section', QTY: 'Qty',
 }
 
 const ALIASES: Record<string, string[]> = {
@@ -20,6 +20,7 @@ const ALIASES: Record<string, string[]> = {
   GENDER: ['GENDER', 'SEX'],
   CLASS: ['CLASS', 'STANDARD', 'STD', 'NYEAR', 'NEXTYEAR', 'NEXTCLASS', 'CYEAR'],
   SECTION: ['SECTION', 'SEC'],
+  QTY: ['QTY', 'QUANTITY'],
 }
 const ORDER_COLUMN_PREFIX = 'ORDER'
 const NOT_STUDENT_ROW_WORDS = ['TOTAL', 'GRANDTOTAL', 'SUBTOTAL']
@@ -64,7 +65,7 @@ function genderFromText(...sources: string[]): string {
 /** Guesses what a header means. The user can change every guess on the "Match columns" screen. */
 function guessTarget(header: string, fields: MeasurementField[]): string {
   const key = normalizeHeader(header)
-  if (!key || key.startsWith(ORDER_COLUMN_PREFIX) || key === 'QTY') return TARGET.IGNORE
+  if (!key || key.startsWith(ORDER_COLUMN_PREFIX) ) return TARGET.IGNORE
   if (/(BOYS|GIRLS)$/.test(key) || /CBSE/.test(key)) return TARGET.NAME
   const alias = Object.entries(ALIASES).find(([, names]) => names.includes(key))
   if (alias) return alias[0]
@@ -131,7 +132,7 @@ export function buildImport(sheets: SheetData[], plans: SheetPlan[]): BuiltImpor
     const hasGenderColumn = plan.targets.includes(TARGET.GENDER)
     if (nameCol < 0) problems.push(`Sheet "${plan.name}": choose which column holds the student name.`)
     if (!hasGenderColumn && plan.gender === '') problems.push(`Sheet "${plan.name}": choose Boys or Girls.`)
-    ;(['NAME', 'CLASS', 'SECTION', 'GENDER'] as const).forEach(t => {
+    ;(['NAME', 'CLASS', 'SECTION', 'GENDER', 'QTY'] as const).forEach(t => {
       if (plan.targets.filter(x => x === t).length > 1) problems.push(`Sheet "${plan.name}": more than one column is set as ${TARGET_LABELS[t].toLowerCase()}.`)
     })
     plan.targets.forEach(t => { if (!(t in TARGET_LABELS)) addColumn(t) })
