@@ -18,7 +18,7 @@ const SERVER_HEADER: Record<string, string> = {
 const ALIASES: Record<string, string[]> = {
   NAME: ['NAME', 'STUDENTNAME'],
   GENDER: ['GENDER', 'SEX'],
-  CLASS: ['CLASS', 'STANDARD', 'STD', 'CYEAR'],
+  CLASS: ['CLASS', 'STANDARD', 'STD', 'NYEAR', 'NEXTYEAR', 'NEXTCLASS', 'CYEAR'],
   SECTION: ['SECTION', 'SEC'],
 }
 const ORDER_COLUMN_PREFIX = 'ORDER'
@@ -78,11 +78,17 @@ const isCalculatedHeader = (header: string, fields: MeasurementField[]) =>
 
 export function planSheet(sheet: SheetData, fields: MeasurementField[]): SheetPlan {
   const targets = sheet.headers.map(h => guessTarget(h, fields))
+  // Two class columns (C.YEAR and N.YEAR): uniforms are made for the next class, so that one is used and the other is ignored.
+  const classCols = targets.map((t, i) => (t === TARGET.CLASS ? i : -1)).filter(i => i >= 0)
+  if (classCols.length > 1) {
+    const preferred = classCols.find(i => /^(NYEAR|NEXT)/.test(normalizeHeader(sheet.headers[i]))) ?? classCols[0]
+    classCols.forEach(i => { if (i !== preferred) targets[i] = TARGET.IGNORE })
+  }
   const nameCol = targets.indexOf(TARGET.NAME)
   const studentRows = sheet.rows.filter(row => isStudentRow(row, nameCol)).length
   const measurementCount = targets.filter(t => !(t in TARGET_LABELS)).length
   const hasCalculated = sheet.headers.some(h => isCalculatedHeader(h, fields))
-  const missing = [TARGET.NAME, TARGET.CLASS].filter(t => !targets.includes(t))
+  const missing = [TARGET.NAME].filter(t => !targets.includes(t))
   const usable = studentRows > 0 && measurementCount > 0 && !hasCalculated
   let note: string | undefined
   if (studentRows === 0) note = 'No student rows.'
@@ -124,7 +130,6 @@ export function buildImport(sheets: SheetData[], plans: SheetPlan[]): BuiltImpor
     const nameCol = plan.targets.indexOf(TARGET.NAME)
     const hasGenderColumn = plan.targets.includes(TARGET.GENDER)
     if (nameCol < 0) problems.push(`Sheet "${plan.name}": choose which column holds the student name.`)
-    if (!plan.targets.includes(TARGET.CLASS)) problems.push(`Sheet "${plan.name}": choose which column holds the class.`)
     if (!hasGenderColumn && plan.gender === '') problems.push(`Sheet "${plan.name}": choose Boys or Girls.`)
     ;(['NAME', 'CLASS', 'SECTION', 'GENDER'] as const).forEach(t => {
       if (plan.targets.filter(x => x === t).length > 1) problems.push(`Sheet "${plan.name}": more than one column is set as ${TARGET_LABELS[t].toLowerCase()}.`)

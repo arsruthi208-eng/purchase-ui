@@ -7,12 +7,10 @@ import { useMeasureFilters } from '../../context/MeasureFilterContext'
 export default function MeasureFilters({ showSearch = true }: { showSearch?: boolean }) {
   const { filters, setFilters } = useMeasureFilters()
   const [schools, setSchools] = useState<School[]>([])
-  const [standards, setStandards] = useState<string[]>([])
   const [lists, setLists] = useState<MeasurementList[]>([])
 
   useEffect(() => {
     schoolsApi.list().then(setSchools).catch(() => setSchools([]))
-    measurementsApi.standards().then(setStandards).catch(() => setStandards([]))
   }, [])
 
   useEffect(() => {
@@ -46,10 +44,7 @@ export default function MeasureFilters({ showSearch = true }: { showSearch?: boo
       </div>
       <div className="form-group" style={{ minWidth: 100 }}>
         <label>Class</label>
-        <select value={filters.standard ?? ''} onChange={e => set({ standard: clean(e.target.value) })}>
-          <option value="">All</option>
-          {standards.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
+        <input value={filters.standard ?? ''} placeholder="All" style={{ width: 100 }} onChange={e => set({ standard: clean(e.target.value.trim().toUpperCase()) })} />
       </div>
       <div className="form-group" style={{ minWidth: 80 }}>
         <label>Section</label>
