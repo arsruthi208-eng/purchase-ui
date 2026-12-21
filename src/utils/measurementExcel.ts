@@ -4,9 +4,9 @@ import {
   type MeasurementField, type MeasureStudent, type StudentValuesRow,
 } from '../api/measurements'
 
-/** Student details shown in every export. Admission number is intentionally not exported. */
-const EXPORT_STUDENT_HEADERS = ['School', 'Year', 'Name', 'Gender', 'Class', 'Section']
-const IMPORT_STUDENT_HEADERS = ['Student Name', 'Admission No', 'Gender', 'Class', 'Section']
+/** Student details shown in every export: the list (LIST n) and the S.No inside it identify a student. */
+const EXPORT_STUDENT_HEADERS = ['School', 'Year', 'List', 'S.No', 'Name', 'Gender', 'Class', 'Section']
+const IMPORT_STUDENT_HEADERS = ['Student Name', 'Gender', 'Class', 'Section']
 const GARMENT_ORDER: GarmentType[] = ['SHIRT', 'PANT', 'COAT', 'PINAFORE_SKIRT']
 const GENDER_WORDS: Record<string, string> = { BOYS: 'Boys', GIRLS: 'Girls' }
 
@@ -35,7 +35,7 @@ function exportCell(cell: Cell): Styled {
 }
 
 const studentDetailCells = (student: MeasureStudent): Styled[] => [
-  student.schoolName, student.academicYear, student.studentName, GENDER_WORDS[student.gender] ?? student.gender,
+  student.schoolName, student.academicYear, `LIST ${student.listNo}`, String(student.serialNo), student.studentName, GENDER_WORDS[student.gender] ?? student.gender,
   student.standard, student.section,
 ].map(v => ({ v, t: 's' as const }))
 

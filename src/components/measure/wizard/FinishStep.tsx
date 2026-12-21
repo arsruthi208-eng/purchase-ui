@@ -24,18 +24,15 @@ export default function FinishStep({ state, update, back }: StepProps) {
   const download = async () => {
     setBusy(true); setError(null); setFileMessage(null)
     try {
-      const filter = { schoolId: state.schoolId, academicYear: state.academicYear.trim() }
-      const inFile = new Set((state.built?.rows ?? []).filter(r => state.preview?.rows.find(p => p.rowNumber === r.rowNumber)?.status !== 'ERROR').map(r => r.cells['Admission No']))
-      const [fields, originals, school, ...garments] = await Promise.all([
+      const filter = { schoolId: state.schoolId, academicYear: state.academicYear.trim(), listId: state.result?.listId }
+      const [fields, originalRows, school, ...garments] = await Promise.all([
         measurementsApi.fields(), measurementsApi.studentsWithValues(filter), schoolsApi.getById(state.schoolId),
         ...ALL_GARMENTS.map(t => measurementsApi.garment(t, filter)),
       ])
-      const keep = (rows: GarmentRow[]) => rows.filter(r => inFile.has(r.student.admissionNo))
       const byGarment: Partial<Record<GarmentType, GarmentRow[]>> = {}
-      ALL_GARMENTS.forEach((t, i) => { byGarment[t] = keep(garments[i] as GarmentRow[]) })
-      const originalRows = originals.filter(o => inFile.has(o.student.admissionNo))
+      ALL_GARMENTS.forEach((t, i) => { byGarment[t] = garments[i] as GarmentRow[] })
       const stamp = new Date().toISOString().slice(0, 10)
-      const summary = exportGarmentWorkbook(byGarment, `${school.schoolName.replace(/[^A-Za-z0-9]+/g, '-')}-measurements-${stamp}.xlsx`, { rows: originalRows, fields })
+      const summary = exportGarmentWorkbook(byGarment, `${school.schoolName.replace(/[^A-Za-z0-9]+/g, '-')}-LIST-${state.listNo}-${stamp}.xlsx`, { rows: originalRows, fields })
       setFileMessage(summary.sheets === 0
         ? { tone: 'warning', text: 'Nothing to put in the file: no student has a style.' }
         : { tone: summary.studentRows === originalRows.length ? 'success' : 'warning',

@@ -3,21 +3,20 @@ import type { ImportRow, MeasurementField } from '../api/measurements'
 
 /** What an Excel column means to the system. Anything else is a measurement code such as CH. */
 export const TARGET = {
-  NAME: 'NAME', ADMISSION: 'ADMISSION', GENDER: 'GENDER', CLASS: 'CLASS', SECTION: 'SECTION', IGNORE: 'IGNORE',
+  NAME: 'NAME', GENDER: 'GENDER', CLASS: 'CLASS', SECTION: 'SECTION', IGNORE: 'IGNORE',
 } as const
 
 export const TARGET_LABELS: Record<string, string> = {
-  NAME: 'Student name', ADMISSION: 'Admission no / S.NO', GENDER: 'Gender', CLASS: 'Class', SECTION: 'Section', IGNORE: 'Ignore this column',
+  NAME: 'Student name', GENDER: 'Gender', CLASS: 'Class', SECTION: 'Section', IGNORE: 'Ignore this column',
 }
 
 /** The headers the server reads. The browser renames each sheet's own headers to these. */
 const SERVER_HEADER: Record<string, string> = {
-  NAME: 'Student Name', ADMISSION: 'Admission No', GENDER: 'Gender', CLASS: 'Class', SECTION: 'Section',
+  NAME: 'Student Name', GENDER: 'Gender', CLASS: 'Class', SECTION: 'Section',
 }
 
 const ALIASES: Record<string, string[]> = {
   NAME: ['NAME', 'STUDENTNAME'],
-  ADMISSION: ['ADMISSIONNO', 'ADMISSIONNUMBER', 'ADMNO', 'STUDENTID', 'ID', 'SNO', 'SLNO', 'SERIALNO'],
   GENDER: ['GENDER', 'SEX'],
   CLASS: ['CLASS', 'STANDARD', 'STD', 'CYEAR'],
   SECTION: ['SECTION', 'SEC'],
@@ -127,7 +126,7 @@ export function buildImport(sheets: SheetData[], plans: SheetPlan[]): BuiltImpor
     if (nameCol < 0) problems.push(`Sheet "${plan.name}": choose which column holds the student name.`)
     if (!plan.targets.includes(TARGET.CLASS)) problems.push(`Sheet "${plan.name}": choose which column holds the class.`)
     if (!hasGenderColumn && plan.gender === '') problems.push(`Sheet "${plan.name}": choose Boys or Girls.`)
-    ;(['NAME', 'ADMISSION', 'CLASS', 'SECTION', 'GENDER'] as const).forEach(t => {
+    ;(['NAME', 'CLASS', 'SECTION', 'GENDER'] as const).forEach(t => {
       if (plan.targets.filter(x => x === t).length > 1) problems.push(`Sheet "${plan.name}": more than one column is set as ${TARGET_LABELS[t].toLowerCase()}.`)
     })
     plan.targets.forEach(t => { if (!(t in TARGET_LABELS)) addColumn(t) })

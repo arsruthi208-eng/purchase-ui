@@ -120,14 +120,14 @@ export default function CpOverall() {
               </tr></thead>
               <tbody>
                 {rows.length === 0 ? (
-                  <tr><td colSpan={masterFields.length + 3}><div className="empty-state">No students found. Change the filters or add students first.</div></td></tr>
+                  <tr><td colSpan={masterFields.length + 3}><div className="empty-state">No students found. Change the filters, or upload a file in Import and Derive.</div></td></tr>
                 ) : rows.flatMap(row => {
                   const problems = rowProblems(row)
                   const dirty = rowChanges(row).length > 0
                   const err = rowError[row.student.id]
                   const tr = (
                     <tr key={row.student.id}>
-                      <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{row.student.studentName}<div className="text-muted" style={{ fontWeight: 400, fontSize: 12 }}>{row.student.admissionNo}</div></td>
+                      <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{row.student.studentName}<div className="text-muted" style={{ fontWeight: 400, fontSize: 12 }}>LIST {row.student.listNo} · S.No {row.student.serialNo}</div></td>
                       <td style={{ whiteSpace: 'nowrap' }}>{row.student.standard}-{row.student.section}</td>
                       {masterFields.map(f => {
                         const text = valueOf(row, f.code)

@@ -20,19 +20,14 @@ export interface FieldRequest {
 }
 
 export interface MeasureStudent {
-  id: string; schoolId: string; schoolName: string; academicYear: string; studentName: string; admissionNo: string
-  gender: Gender; standard: string; section: string; version: number; enteredCount: number; missingCodes: string[]
-}
-
-export interface StudentRequest {
-  schoolId?: string; academicYear: string; studentName: string; admissionNo: string
-  gender: string; standard: string; section: string; expectedVersion?: number
+  id: string; schoolId: string; schoolName: string; academicYear: string; studentName: string
+  serialNo: number; batchId: string; listNo: number; gender: Gender; standard: string; section: string; version: number; enteredCount: number; missingCodes: string[]
 }
 
 export interface StudentValuesRow { student: MeasureStudent; values: Record<string, string> }
 
 export interface StudentFilters {
-  schoolId?: string; academicYear?: string; standard?: string; section?: string; gender?: string; search?: string
+  schoolId?: string; academicYear?: string; standard?: string; section?: string; gender?: string; search?: string; listId?: string
 }
 
 export interface AuditEntry {
@@ -96,15 +91,21 @@ export interface ImportRow { rowNumber: number; cells: Record<string, string | n
 export interface StyleChoice { gender: string; standard: string; garmentType: string; styleId?: string | null }
 export interface ImportRequest {
   schoolId?: string; academicYear?: string; fileName?: string; columns: string[]; rows: ImportRow[]; acknowledged?: boolean
+  listNo?: number; note?: string
   garments?: GarmentType[]; styleChoices?: StyleChoice[]
 }
 export interface ImportIssue { code: string; message: string; fix: string; field?: string; row?: number; severity: 'ERROR' | 'WARNING' }
-export interface ImportRowResult { rowNumber: number; studentName?: string; admissionNo?: string; status: 'OK' | 'WARNING' | 'ERROR'; issues: ImportIssue[] }
+export interface ImportRowResult { rowNumber: number; studentName?: string; status: 'OK' | 'WARNING' | 'ERROR'; issues: ImportIssue[] }
 export interface ImportPreview {
   totalRows: number; okRows: number; warningRows: number; errorRows: number; newStudents: number
   fileIssues: ImportIssue[]; rows: ImportRowResult[]
 }
-export interface ImportCommit { totalRows: number; savedRows: number; skippedRows: number; createdStudents: number; message: string }
+export interface ImportCommit { totalRows: number; savedRows: number; skippedRows: number; createdStudents: number; message: string; listId?: string }
+
+export interface MeasurementList {
+  id: string; listNo: number; schoolId: string; academicYear: string; fileName?: string; note?: string
+  studentCount: number; importedBy?: string; createdAt: string
+}
 
 export interface StyleOption { styleId: string; name: string; unconfirmedCount: number }
 export interface PlanGarment { garmentType: GarmentType; options: StyleOption[]; defaultStyleId?: string; problem?: string; fix?: string }
@@ -140,9 +141,6 @@ export const measurementsApi = {
 
   students: (f: StudentFilters) => get<MeasureStudent[]>('/students', f),
   studentsWithValues: (f: StudentFilters) => get<StudentValuesRow[]>('/students/with-values', f),
-  createStudent: (r: StudentRequest) => post<MeasureStudent>('/students', r),
-  updateStudent: (id: string, r: StudentRequest) => put<MeasureStudent>(`/students/${id}`, r),
-  deactivateStudent: (id: string) => del(`/students/${id}`),
   saveMeasurements: (id: string, values: Record<string, string | null>, expectedVersion?: number) =>
     put<{ student: MeasureStudent; values: Record<string, string> }>(`/students/${id}/measurements`, { values, expectedVersion }),
   audit: (id: string) => get<AuditEntry[]>(`/students/${id}/audit`),
@@ -171,6 +169,8 @@ export const measurementsApi = {
   commitImport: (r: ImportRequest) => post<ImportCommit>('/import/commit', r),
   stylePlan: (r: ImportRequest) => post<StylePlan>('/import/style-plan', r),
   derivePreview: (r: ImportRequest) => post<DerivePreview>('/import/derive-preview', r),
+  lists: (schoolId: string, academicYear: string) => get<MeasurementList[]>('/lists', { schoolId, academicYear }),
+  deleteList: (id: string) => del(`/lists/${id}`),
   report: (f: StudentFilters) => get<ReportSummary>('/reports/summary', f),
 }
 

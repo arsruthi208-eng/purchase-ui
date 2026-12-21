@@ -12,6 +12,9 @@ export const GARMENT_CHOICES: { type: GarmentType; label: string }[] = [
 export interface WizardState {
   schoolId: string
   academicYear: string
+  /** LIST 1, LIST 2 ... the number this upload is saved under. */
+  listNo: string
+  note: string
   fileName: string
   sheets: SheetData[]
   plans: SheetPlan[]
@@ -28,7 +31,7 @@ export interface WizardState {
 }
 
 export const initialWizardState: WizardState = {
-  schoolId: '', academicYear: '', fileName: '', sheets: [], plans: [], built: null, preview: null, acknowledgedErrors: false,
+  schoolId: '', academicYear: '', listNo: '', note: '', fileName: '', sheets: [], plans: [], built: null, preview: null, acknowledgedErrors: false,
   garments: ['SHIRT', 'PANT', 'COAT'], stylePlan: null, choices: {}, derive: null, acknowledgedValues: false, result: null,
 }
 
@@ -45,6 +48,7 @@ export function styleChoicesOf(state: WizardState): StyleChoice[] {
 export function requestOf(state: WizardState, withChoices: boolean): ImportRequest {
   return {
     schoolId: state.schoolId, academicYear: state.academicYear.trim(), fileName: state.fileName,
+    listNo: Number(state.listNo) || undefined, note: state.note.trim() || undefined,
     columns: state.built?.columns ?? [], rows: state.built?.rows ?? [], garments: state.garments,
     ...(withChoices ? { styleChoices: styleChoicesOf(state) } : {}),
   }

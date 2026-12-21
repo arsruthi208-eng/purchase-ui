@@ -62,7 +62,6 @@ const ALL_NAV: NavItem[] = [
 
   { section: 'Cutting Program' },
   { to: '/cutting-program/wizard',    icon: Download,      label: 'Import and Derive',    color: '#16a34a', roles: ['ADMIN'] },
-  { to: '/cutting-program/students',  icon: Users,         label: 'Student Master',       color: '#0d9488', roles: ['ADMIN'] },
   { to: '/cutting-program/overall',   icon: ClipboardList, label: 'Overall Measurements', color: '#6366f1', roles: ['ADMIN'] },
   { to: '/cutting-program/shirt',     icon: Scissors,      label: 'Shirt',                color: '#2563eb', roles: ['ADMIN'] },
   { to: '/cutting-program/pant',      icon: Scissors,      label: 'Pant',                 color: '#7c3aed', roles: ['ADMIN'] },
