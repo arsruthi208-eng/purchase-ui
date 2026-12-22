@@ -53,6 +53,33 @@ export interface CreateStockEntryRequest {
   rolls?: RollEntry[]
 }
 
+export interface StockAdjustmentLine {
+  id: string
+  rollId: string
+  rollNumber: number
+  previousMeters: number
+  newMeters: number
+  deltaMeters: number
+}
+
+export interface StockAdjustment {
+  id: string
+  fabricId: string
+  fabricName: string
+  adjustmentDate: string
+  reason: string
+  createdBy?: string | null
+  netDeltaMeters: number
+  lines: StockAdjustmentLine[]
+}
+
+export interface CreateStockAdjustmentRequest {
+  fabricId: string
+  adjustmentDate: string
+  reason: string
+  lines: { rollId: string; newMeters: number }[]
+}
+
 export const stockApi = {
   list: (itemType: string) =>
     api.get<StockEntry[]>('/api/v1/stock/entries', { params: { itemType } }).then(r => r.data),
@@ -66,4 +93,8 @@ export const stockApi = {
   balance: (itemType: string, referenceId: string) =>
     api.get<StockBalance>('/api/v1/stock/balance', { params: { itemType, referenceId } }).then(r => r.data),
   deleteEntry: (id: string) => api.delete(`/api/v1/stock/entries/${id}`),
+  createAdjustment: (data: CreateStockAdjustmentRequest) =>
+    api.post<StockAdjustment>('/api/v1/stock/adjustments', data).then(r => r.data),
+  listAdjustments: (fabricId: string) =>
+    api.get<StockAdjustment[]>('/api/v1/stock/adjustments', { params: { fabricId } }).then(r => r.data),
 }

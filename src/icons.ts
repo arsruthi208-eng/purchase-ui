@@ -43,4 +43,5 @@ export {
   TrendingUp,
   TrendingDown,
   Download,
+  Scale,
 } from 'lucide-react'

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Plus, Pencil, Trash2, TrendingUp, TrendingDown, Package, Download } from '../icons'
+import { Plus, Pencil, Trash2, TrendingUp, TrendingDown, Package, Download, Scale } from '../icons'
 import { SearchableSelect } from '../components/ui/SearchableSelect'
 import { stockApi, type StockEntry, type StockBalanceSummary, type CreateStockEntryRequest } from '../api/stock'
-import { type RollEntry, fabricRollsApi } from '../api/fabricRolls'
+import { type FabricRoll, type RollEntry, fabricRollsApi } from '../api/fabricRolls'
 import { fabricsApi, type Fabric } from '../api/fabrics'
 import { accessoriesApi, type Accessory } from '../api/accessories'
 import { Modal, FormError, FormActions, SummaryCard, statusBadge, today, SortableTh, StockAlertBanner, PresetOrCustomSelect } from '../components/ui'
@@ -188,6 +188,16 @@ export default function Stock() {
   const [error, setError] = useState('')
   const { dialog, showWarning, showError, showConfirm } = useAlertDialog()
 
+  // Godown match — adjust AVAILABLE roll meters
+  const [showAdjust, setShowAdjust] = useState(false)
+  const [adjustFabricId, setAdjustFabricId] = useState('')
+  const [adjustDate, setAdjustDate] = useState(today())
+  const [adjustReason, setAdjustReason] = useState('')
+  const [adjustRolls, setAdjustRolls] = useState<(FabricRoll & { newMeters: number })[]>([])
+  const [adjustLoading, setAdjustLoading] = useState(false)
+  const [adjustSaving, setAdjustSaving] = useState(false)
+  const [adjustError, setAdjustError] = useState('')
+
   const isFabric = itemType === 'FABRIC'
   const unitOf = (referenceId: string) =>
     isFabric
@@ -274,6 +284,73 @@ export default function Stock() {
     setShowForm(true)
   }
 
+  const openAdjust = () => {
+    setAdjustFabricId(selectedItemId || '')
+    setAdjustDate(today())
+    setAdjustReason('')
+    setAdjustRolls([])
+    setAdjustError('')
+    setShowAdjust(true)
+    if (selectedItemId) loadAdjustRolls(selectedItemId)
+  }
+
+  const closeAdjust = () => {
+    setShowAdjust(false)
+    setAdjustFabricId('')
+    setAdjustRolls([])
+    setAdjustError('')
+  }
+
+  const loadAdjustRolls = (fabricId: string) => {
+    if (!fabricId) { setAdjustRolls([]); return }
+    setAdjustLoading(true)
+    setAdjustError('')
+    fabricRollsApi.available(fabricId)
+      .then(rolls => setAdjustRolls(rolls.map(r => ({ ...r, newMeters: r.quantityMeters })))
+      .catch((e: any) => {
+        setAdjustRolls([])
+        setAdjustError(isForbiddenError(e) ? PERMISSION_DENIED_MSG : (e.message ?? 'Failed to load rolls'))
+      })
+      .finally(() => setAdjustLoading(false))
+  }
+
+  const onAdjustFabricChange = (fabricId: string) => {
+    setAdjustFabricId(fabricId)
+    loadAdjustRolls(fabricId)
+  }
+
+  const saveAdjust = async () => {
+    if (!adjustFabricId) { setAdjustError('Select a fabric'); return }
+    if (!adjustReason.trim()) { setAdjustError('Reason is required (e.g. godown count correction)'); return }
+    const changed = adjustRolls.filter(r => Math.abs(r.newMeters - r.quantityMeters) > 0.001)
+    if (changed.length === 0) {
+      setAdjustError('Change at least one roll to the godown meters before saving')
+      return
+    }
+    if (changed.some(r => r.newMeters < 0 || Number.isNaN(r.newMeters))) {
+      setAdjustError('New meters must be 0 or greater')
+      return
+    }
+    setAdjustSaving(true)
+    setAdjustError('')
+    try {
+      await stockApi.createAdjustment({
+        fabricId: adjustFabricId,
+        adjustmentDate: adjustDate,
+        reason: adjustReason.trim(),
+        lines: changed.map(r => ({ rollId: r.id, newMeters: r.newMeters })),
+      })
+      closeAdjust()
+      loadBalances()
+      if (view === 'entries') loadEntries()
+    } catch (e: any) {
+      if (isForbiddenError(e)) setAdjustError(PERMISSION_DENIED_MSG)
+      else setAdjustError(e.message ?? 'Adjustment failed')
+    } finally {
+      setAdjustSaving(false)
+    }
+  }
+
   const openEdit = (e: StockEntry) => {
     setEditingId(e.id)
     setForm({
@@ -352,6 +429,7 @@ export default function Stock() {
   useEffect(() => {
     setSelectedItemId(''); setSearch(''); setEntriesSearch(''); setSelectedEntryItemId(''); setFabricTypeFilter(''); setBalanceFabricTypeFilter('')
     setShowForm(false); setEditingId(null)
+    setShowAdjust(false); setAdjustFabricId(''); setAdjustRolls([]); setAdjustError('')
   }, [itemType])
 
   // ── Filtered data ──────────────────────────────────────────────────────────
@@ -404,6 +482,11 @@ export default function Stock() {
           <button className="btn btn-secondary" onClick={exportExcel} disabled={exporting}>
             <Download size={16} />{exporting ? 'Exporting…' : 'Export Excel'}
           </button>
+          {isFabric && (
+            <button className="btn btn-secondary" onClick={openAdjust}>
+              <Scale size={16} />Adjust Stock
+            </button>
+          )}
           <button className="btn btn-primary" onClick={openCreate}><Plus size={16} />Add Opening Stock</button>
         </div>
       </div>
@@ -575,6 +658,129 @@ export default function Stock() {
             <textarea rows={2} value={form.notes ?? ''} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} />
           </div>
           <FormActions onCancel={closeForm} onSave={save} saving={saving} />
+        </Modal>
+      )}
+
+      {/* ── ADJUST STOCK (godown match) MODAL ── */}
+      {showAdjust && (
+        <Modal title="Adjust Stock — Match Godown" onClose={closeAdjust}>
+          <FormError message={adjustError} />
+          <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+            Correct AVAILABLE roll meters to match the physical godown count. Ledger balance updates automatically.
+            Rolls already used in a draft cutting DC (IN_USE) or fully consumed cannot be changed here.
+          </p>
+          <div className="form-group">
+            <label>Fabric *</label>
+            <SearchableSelect
+              value={adjustFabricId}
+              onChange={onAdjustFabricChange}
+              placeholder="Select fabric…"
+              options={fabrics.map(f => ({ value: f.id, label: `${f.fabricCode} — ${f.fabricName}` }))}
+            />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="form-group">
+              <label>Adjustment Date *</label>
+              <input type="date" value={adjustDate} onChange={e => setAdjustDate(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label>Reason *</label>
+              <input
+                type="text"
+                placeholder="e.g. Godown recount after cutting"
+                value={adjustReason}
+                onChange={e => setAdjustReason(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {adjustFabricId && (
+            <div style={{ marginTop: 8 }}>
+              <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 8 }}>
+                AVAILABLE rolls — enter godown meters
+              </label>
+              {adjustLoading ? (
+                <div className="loading">Loading rolls…</div>
+              ) : adjustRolls.length === 0 ? (
+                <div style={{ padding: '12px 0', color: 'var(--text-muted)', fontSize: 13 }}>
+                  No AVAILABLE rolls for this fabric. Add opening stock / GRN, or wait until draft cutting releases rolls.
+                </div>
+              ) : (
+                (() => {
+                  const unit = shortUnit(unitOf(adjustFabricId))
+                  const netDelta = adjustRolls.reduce((s, r) => s + (r.newMeters - r.quantityMeters), 0)
+                  return (
+                    <>
+                      <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+                        <thead>
+                          <tr style={{ background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>
+                            <th style={{ padding: '6px 8px', textAlign: 'left', width: 70 }}>Roll #</th>
+                            <th style={{ padding: '6px 8px', textAlign: 'right' }}>System ({unit})</th>
+                            <th style={{ padding: '6px 8px', textAlign: 'right' }}>Godown ({unit})</th>
+                            <th style={{ padding: '6px 8px', textAlign: 'right', width: 90 }}>Delta</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {adjustRolls.map(r => {
+                            const delta = r.newMeters - r.quantityMeters
+                            const changed = Math.abs(delta) > 0.001
+                            return (
+                              <tr key={r.id} style={{ borderBottom: '1px solid var(--border)', background: changed ? '#fffbeb' : undefined }}>
+                                <td style={{ padding: '6px 8px', fontFamily: 'monospace', fontWeight: 700, color: 'var(--navy)' }}>
+                                  R{r.rollNumber}
+                                </td>
+                                <td style={{ padding: '6px 8px', textAlign: 'right', fontFamily: 'monospace' }}>
+                                  {r.quantityMeters.toFixed(2)}
+                                </td>
+                                <td style={{ padding: '4px 6px', textAlign: 'right' }}>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={Number.isFinite(r.newMeters) ? r.newMeters : ''}
+                                    onChange={e => {
+                                      const val = e.target.value === '' ? 0 : Number(e.target.value)
+                                      setAdjustRolls(prev => prev.map(x => x.id === r.id ? { ...x, newMeters: val } : x))
+                                    }}
+                                    style={{
+                                      width: 100, padding: '4px 6px', textAlign: 'right',
+                                      border: '1px solid var(--border)', borderRadius: 4,
+                                    }}
+                                  />
+                                </td>
+                                <td style={{
+                                  padding: '6px 8px', textAlign: 'right', fontFamily: 'monospace', fontWeight: 600,
+                                  color: !changed ? 'var(--text-muted)' : delta > 0 ? '#15803d' : '#b91c1c',
+                                }}>
+                                  {changed ? `${delta > 0 ? '+' : ''}${delta.toFixed(2)}` : '—'}
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                        <tfoot>
+                          <tr style={{ background: 'var(--bg)', fontWeight: 600 }}>
+                            <td colSpan={3} style={{ padding: '6px 8px', textAlign: 'right' }}>Net ledger impact</td>
+                            <td style={{
+                              padding: '6px 8px', textAlign: 'right', fontFamily: 'monospace',
+                              color: Math.abs(netDelta) <= 0.001 ? 'var(--text-muted)' : netDelta > 0 ? '#15803d' : '#b91c1c',
+                            }}>
+                              {Math.abs(netDelta) <= 0.001 ? '—' : `${netDelta > 0 ? '+' : ''}${netDelta.toFixed(2)} ${unit}`}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                      <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+                        Set godown meters to 0 to mark a roll fully consumed (removed from the picker).
+                      </p>
+                    </>
+                  )
+                })()
+              )}
+            </div>
+          )}
+
+          <FormActions onCancel={closeAdjust} onSave={saveAdjust} saving={adjustSaving} saveLabel="Save Adjustment" />
         </Modal>
       )}
 
