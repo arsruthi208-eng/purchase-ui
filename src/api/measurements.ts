@@ -156,8 +156,6 @@ export const measurementsApi = {
   apply: (id: string, r: ApplyRequest) => post<ApplyResult>(`/styles/${id}/apply`, r),
 
   garment: (type: GarmentType, f: StudentFilters) => get<GarmentRow[]>(`/garments/${type}`, f),
-  setOverride: (calculatedId: string, value: string) => put<Cell>(`/garments/values/${calculatedId}/override`, { value }),
-  resetOverride: (calculatedId: string) => del<Cell>(`/garments/values/${calculatedId}/override`),
 
   previewImport: (r: ImportRequest) => post<ImportPreview>('/import/preview', r),
   commitImport: (r: ImportRequest) => post<ImportCommit>('/import/commit', r),

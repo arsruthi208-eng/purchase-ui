@@ -48,7 +48,6 @@ import Users from './pages/Users'
 import MeasureFilterProvider from './context/MeasureFilterContext'
 import CpWizard from './pages/CpWizard'
 import CpOverall from './pages/CpOverall'
-import CpGarment from './pages/CpGarment'
 import CpFormulas from './pages/CpFormulas'
 import CpImportExport from './pages/CpImportExport'
 
@@ -115,10 +114,6 @@ export default function App() {
                 <Route path="wizard" element={<CpWizard />} />
                 <Route path="students" element={<Navigate to="/cutting-program/wizard" replace />} />
                 <Route path="overall" element={<CpOverall />} />
-                <Route path="shirt" element={<CpGarment garmentType="SHIRT" />} />
-                <Route path="pant" element={<CpGarment garmentType="PANT" />} />
-                <Route path="coat" element={<CpGarment garmentType="COAT" />} />
-                <Route path="pinafore-skirt" element={<CpGarment garmentType="PINAFORE_SKIRT" />} />
                 <Route path="formulas" element={<CpFormulas />} />
                 <Route path="reports" element={<Navigate to="/cutting-program/wizard" replace />} />
                 <Route path="import-export" element={<CpImportExport />} />
