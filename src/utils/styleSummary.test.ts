@@ -64,6 +64,13 @@ describe('buildStyleSummary', () => {
     expect(summarise([row]).skipped).toHaveLength(1)
   })
 
+  it('adds up each student\'s Qty (pieces) instead of counting students', () => {
+    const withQty = (n: number, qty: number) => { const r = shirtRow(n, '20', '24'); (r.student as { qty?: number }).qty = qty; return r }
+    const s = summarise([withQty(1, 2), withQty(2, 3), withQty(3, 1)])
+    expect(s.rows).toEqual([{ first: 20, second: 24, count: 6 }])
+    expect(s.total).toBe(6)
+  })
+
   it('handles a single student', () => {
     expect(summarise([shirtRow(1, '20', '18')]).rows).toEqual([{ first: 20, second: 18, count: 1 }])
   })

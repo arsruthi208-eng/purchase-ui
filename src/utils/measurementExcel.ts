@@ -6,7 +6,9 @@ import {
 import { buildStyleSummary, type StyleSummary } from './styleSummary'
 
 /** Student details shown in every export. School, year and list are the same for the whole file, so they are left out. */
-const EXPORT_STUDENT_HEADERS = ['S.No', 'Name', 'Class', 'Section', 'Qty']
+const EXPORT_STUDENT_HEADERS = ['S.No', 'Name', 'Class', 'Section']
+/** Qty is always the last column of a table. */
+const QTY_HEADER = 'Qty'
 const IMPORT_STUDENT_HEADERS = ['Student Name', 'Gender', 'Class', 'Section', 'Qty']
 const GARMENT_ORDER: GarmentType[] = ['SHIRT', 'PANT', 'COAT', 'PINAFORE_SKIRT']
 
@@ -33,11 +35,12 @@ function exportCell(cell: Cell): Styled {
   return cell.origin === 'CALCULATED' ? { ...base, s: CALCULATED_CELL_STYLE } : base
 }
 
-/** Qty is a whole number, or an empty cell when the school gave none; the column is always present. */
-const studentDetailCells = (student: MeasureStudent): Styled[] => [
-  ...[String(student.serialNo), student.studentName, student.standard, student.section].map(v => ({ v, t: 's' as const })),
-  student.qty != null ? { v: student.qty, t: 'n' as const } : { v: '', t: 's' as const },
-]
+const studentDetailCells = (student: MeasureStudent): Styled[] =>
+  [String(student.serialNo), student.studentName, student.standard, student.section].map(v => ({ v, t: 's' as const }))
+
+/** Qty is a whole number, or an empty cell when the school gave none; the column is always present and last. */
+const qtyCell = (student: MeasureStudent): Styled =>
+  student.qty != null ? { v: student.qty, t: 'n' as const } : { v: '', t: 's' as const }
 
 const studentCells = (row: GarmentRow): Styled[] => studentDetailCells(row.student)
 
@@ -47,9 +50,25 @@ function saveWorkbook(workbook: XLSX.WorkBook, fileName: string) {
   XLSX.writeFile(workbook, fileName)
 }
 
+const THIN = { style: 'thin', color: { rgb: '000000' } }
+const BORDER = { top: THIN, bottom: THIN, left: THIN, right: THIN }
+/** Excel's default font is 11; tables are written 2 larger. */
+const TABLE_FONT_SIZE = 13
+
+/** Every table cell gets a border, bold text and the larger font, keeping its own fill, colour and alignment. */
+function decorate(sheet: XLSX.WorkSheet) {
+  Object.keys(sheet).filter(k => !k.startsWith('!')).forEach(addr => {
+    const cell = sheet[addr] as XLSX.CellObject & { s?: { font?: object } & Record<string, unknown> }
+    const style = cell.s ?? {}
+    cell.s = { ...style, font: { name: 'Calibri', ...(style.font ?? {}), bold: true, sz: TABLE_FONT_SIZE }, border: BORDER }
+  })
+}
+
 function sheetFrom(aoa: Styled[][], widths: number[]): XLSX.WorkSheet {
   const sheet = XLSX.utils.aoa_to_sheet(aoa as unknown as unknown[][])
-  sheet['!cols'] = widths.map(wch => ({ wch }))
+  decorate(sheet)
+  // Wider columns, because the text is larger.
+  sheet['!cols'] = widths.map(wch => ({ wch: Math.ceil(wch * 1.2) }))
   return sheet
 }
 
@@ -79,7 +98,7 @@ const TOTAL_STYLE = { font: { bold: true }, fill: { fgColor: { rgb: 'E5E7EB' } }
 function summaryCells(summary: StyleSummary): Styled[][] {
   const num = (v: number, s?: object): Styled => ({ v, t: 'n', s })
   const txt = (v: string, s?: object): Styled => ({ v, t: 's', s })
-  const aoa: Styled[][] = [[headerCell(summary.firstLabel), headerCell(summary.secondLabel), headerCell('Qty')]]
+  const aoa: Styled[][] = [[headerCell(summary.firstLabel), headerCell(summary.secondLabel), headerCell('Qty')]]  // pieces: sum of each student's Qty
   summary.rows.forEach(r => aoa.push([num(r.first), num(r.second), num(r.count)]))
   aoa.push([txt('Total', TOTAL_STYLE), txt('', TOTAL_STYLE), num(summary.total, TOTAL_STYLE)])
   if (summary.skipped.length > 0) {
@@ -139,12 +158,12 @@ export function exportGarmentWorkbook(
     const result = (m: GarmentRow) => m.styles.find(st => st.styleId === group.styleId)!
     const first = result(group.members[0])
     const aoa: Styled[][] = [
-      [...EXPORT_STUDENT_HEADERS.map(h => headerCell(h)), ...first.cells.map(c => headerCell(c.label, c.origin === 'CALCULATED'))],
-      ...group.members.map(member => [...studentCells(member), ...result(member).cells.map(exportCell)]),
+      [...EXPORT_STUDENT_HEADERS.map(h => headerCell(h)), ...first.cells.map(c => headerCell(c.label, c.origin === 'CALCULATED')), headerCell(QTY_HEADER)],
+      ...group.members.map(member => [...studentCells(member), ...result(member).cells.map(exportCell), qtyCell(member.student)]),
     ]
     group.members.forEach(m => seen.add(m.student.id))
     const name = uniqueSheetName(group.source ? `${group.source} ${first.styleName}` : first.styleName, taken)
-    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [6, 26, 8, 9, 6, ...Array(12).fill(11)]), name)
+    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [6, 26, 8, 9, ...Array(first.cells.length).fill(11), 6]), name)
     sheets += 1
 
     const garmentType = GARMENT_ORDER[group.garmentIndex]
@@ -159,10 +178,11 @@ export function exportGarmentWorkbook(
   if (sheets === 0) return { sheets: 0, studentRows: 0, summarySheets: 0, skippedInSummaries: 0, notSummarised: [] }
   if (originals && originals.rows.length > 0) {
     const used = originals.fields.filter(f => f.isMaster && f.active && originals.rows.some(r => r.values[f.code] != null))
-    const aoa: Styled[][] = [[...EXPORT_STUDENT_HEADERS.map(h => headerCell(h)), ...used.map(f => headerCell(f.label))]]
+    const aoa: Styled[][] = [[...EXPORT_STUDENT_HEADERS.map(h => headerCell(h)), ...used.map(f => headerCell(f.label)), headerCell(QTY_HEADER)]]
     originals.rows.forEach(({ student, values }) => aoa.push([...studentDetailCells(student),
-      ...used.map(f => (values[f.code] != null ? asNumberOrText(values[f.code]) : { v: '', t: 's' as const, s: MISSING_CELL_STYLE }))]))
-    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [6, 26, 8, 9, 6, ...used.map(() => 9)]), 'Original Measurements')
+      ...used.map(f => (values[f.code] != null ? asNumberOrText(values[f.code]) : { v: '', t: 's' as const, s: MISSING_CELL_STYLE })),
+      qtyCell(student)]))
+    XLSX.utils.book_append_sheet(workbook, sheetFrom(aoa, [6, 26, 8, 9, ...used.map(() => 9), 6]), 'Original Measurements')
     workbook.SheetNames.unshift(workbook.SheetNames.pop()!)
   }
   saveWorkbook(workbook, fileName)

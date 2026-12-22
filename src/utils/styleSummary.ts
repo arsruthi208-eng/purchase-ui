@@ -1,7 +1,7 @@
 import type { Cell, GarmentRow, GarmentType } from '../api/measurements'
 
 /**
- * Summary of one style sheet: how many students share each width + length pair (for example CH 20 with SH/LE 18).
+ * Summary of one style sheet: how many pieces (sum of Qty) share each width + length pair (for example CH 20 with SH/LE 18).
  * Pure functions only, so the rules can be tested without building a workbook.
  */
 
@@ -40,6 +40,11 @@ export function cellNumber(cell: Cell | undefined): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/** Number of pieces a student stands for: their Qty, or 1 when no Qty was given. */
+export function pieceCount(qty: number | null | undefined): number {
+  return typeof qty === 'number' && Number.isFinite(qty) && qty >= 0 ? qty : 1
+}
+
 export interface SummaryRow { first: number; second: number; count: number }
 export interface SkippedStudent { studentName: string; serialNo: number; reason: string }
 
@@ -48,7 +53,7 @@ export interface StyleSummary {
   secondLabel: string
   rows: SummaryRow[]
   skipped: SkippedStudent[]
-  /** Students counted in rows. */
+  /** Pieces counted in rows (sum of each student's Qty). */
   total: number
 }
 
@@ -69,6 +74,7 @@ export function buildStyleSummary(garmentType: GarmentType, styleId: string, mem
 
   const counts = new Map<string, SummaryRow>()
   const skipped: SkippedStudent[] = []
+  let countedStudents = 0
   results.forEach(({ member, style }) => {
     const cellOf = (code: string) => style?.cells.find(c => c.fieldCode === code)
     const a = cellNumber(cellOf(first.fieldCode))
@@ -78,14 +84,17 @@ export function buildStyleSummary(garmentType: GarmentType, styleId: string, mem
       skipped.push({ studentName: member.student.studentName, serialNo: member.student.serialNo, reason: `${missing} has no value` })
       return
     }
+    // Count pieces, not students: each student contributes their Qty (a blank Qty counts as 1 piece).
+    const pieces = pieceCount(member.student.qty)
     const key = `${a}|${b}`
     const row = counts.get(key)
-    if (row) row.count += 1
-    else counts.set(key, { first: a, second: b, count: 1 })
+    if (row) row.count += pieces
+    else counts.set(key, { first: a, second: b, count: pieces })
+    countedStudents += 1
   })
 
   const rows = [...counts.values()].sort((x, y) => x.first - y.first || x.second - y.second)
   const total = rows.reduce((sum, r) => sum + r.count, 0)
-  if (total + skipped.length !== members.length) return { ok: false, reason: 'Summary counts do not add up to the number of students.' }
+  if (countedStudents + skipped.length !== members.length) return { ok: false, reason: 'Summary counts do not add up to the number of students.' }
   return { ok: true, summary: { firstLabel: first.label, secondLabel: second.label, rows, skipped, total } }
 }
