@@ -306,7 +306,7 @@ export default function Stock() {
     setAdjustLoading(true)
     setAdjustError('')
     fabricRollsApi.available(fabricId)
-      .then(rolls => setAdjustRolls(rolls.map(r => ({ ...r, newMeters: r.quantityMeters })))
+      .then(rolls => setAdjustRolls(rolls.map(r => ({ ...r, newMeters: r.quantityMeters }))))
       .catch((e: any) => {
         setAdjustRolls([])
         setAdjustError(isForbiddenError(e) ? PERMISSION_DENIED_MSG : (e.message ?? 'Failed to load rolls'))
