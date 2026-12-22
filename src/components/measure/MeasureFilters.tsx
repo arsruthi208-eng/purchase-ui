@@ -33,7 +33,7 @@ export default function MeasureFilters({ showSearch = true }: { showSearch?: boo
       </div>
       <div className="form-group" style={{ minWidth: 110 }}>
         <label>Academic year</label>
-        <input value={filters.academicYear ?? ''} placeholder="2026-27" onChange={e => set({ academicYear: clean(e.target.value.trim()) })} />
+        <input value={filters.academicYear ?? ''} placeholder="2027-28" onChange={e => set({ academicYear: clean(e.target.value.trim()) })} />
       </div>
       <div className="form-group" style={{ minWidth: 130 }}>
         <label>List</label>

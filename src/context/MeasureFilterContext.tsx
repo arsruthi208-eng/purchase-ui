@@ -5,6 +5,9 @@ import type { StudentFilters } from '../api/measurements'
 const STORAGE_KEY = 'au_measure_filters'
 const ACADEMIC_YEAR_START_MONTH = 3 // April: new school year starts
 
+/** Year pre-filled in the Cutting Program academic year fields. */
+export const DEFAULT_ACADEMIC_YEAR = '2027-28'
+
 /** The academic year in progress, written like 2026-27. */
 export function currentAcademicYear(now = new Date()): string {
   const start = now.getMonth() >= ACADEMIC_YEAR_START_MONTH ? now.getFullYear() : now.getFullYear() - 1
@@ -19,7 +22,7 @@ function load(): StudentFilters {
     const stored = sessionStorage.getItem(STORAGE_KEY)
     if (stored) return JSON.parse(stored) as StudentFilters
   } catch { /* use defaults */ }
-  return { academicYear: currentAcademicYear() }
+  return { academicYear: DEFAULT_ACADEMIC_YEAR }
 }
 
 /** Keeps the chosen school, year and class while the user moves between Cutting Program pages. */

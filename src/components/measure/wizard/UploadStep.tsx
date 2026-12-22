@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { measurementsApi, type MeasurementField, type MeasurementList } from '../../../api/measurements'
 import { schoolsApi, type School } from '../../../api/schools'
 import { ErrorBanner, InfoBanner } from '../ErrorBanner'
-import { currentAcademicYear } from '../../../context/MeasureFilterContext'
+import { DEFAULT_ACADEMIC_YEAR } from '../../../context/MeasureFilterContext'
 import { describeError } from '../../../utils/measurementErrors'
 import { planSheet, readWorkbook, type SheetPlan } from '../../../utils/measurementWorkbook'
 import { downloadImportTemplate } from '../../../utils/measurementExcel'
@@ -21,7 +21,7 @@ export default function UploadStep({ state, update, next }: StepProps) {
   useEffect(() => {
     schoolsApi.list().then(setSchools).catch(() => setSchools([]))
     measurementsApi.fields().then(setFields).catch(() => setFields([]))
-    if (!state.academicYear) update({ academicYear: currentAcademicYear() })
+    if (!state.academicYear) update({ academicYear: DEFAULT_ACADEMIC_YEAR })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadLists = () => {
@@ -59,7 +59,7 @@ export default function UploadStep({ state, update, next }: StepProps) {
           <select value={state.schoolId} onChange={e => update({ schoolId: e.target.value })}>
             <option value="">Select school</option>{schools.map(s => <option key={s.id} value={s.id}>{s.schoolName}</option>)}</select></div>
         <div className="form-group"><label>Academic year *</label>
-          <input value={state.academicYear} placeholder="2026-27" onChange={e => update({ academicYear: e.target.value })} /></div>
+          <input value={state.academicYear} placeholder="2027-28" onChange={e => update({ academicYear: e.target.value })} /></div>
       </div>
       <ListsPanel lists={lists} onDeleted={loadLists} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 12, maxWidth: 620 }}>
