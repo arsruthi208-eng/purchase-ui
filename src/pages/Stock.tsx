@@ -356,7 +356,7 @@ export default function Stock() {
 
   // ── Filtered data ──────────────────────────────────────────────────────────
   const belowMin = balances.filter(
-    b => b.itemType === 'FABRIC' && b.minStockMeters != null && b.balance < b.minStockMeters!
+    b => b.minStockMeters != null && b.balance < b.minStockMeters!
   ).map(b => ({ name: b.referenceName, balance: b.balance, minStockMeters: b.minStockMeters!, unit: shortUnit(unitOf(b.referenceId)) }))
 
   const filteredBalances = balances.filter(b => {
@@ -408,7 +408,7 @@ export default function Stock() {
         </div>
       </div>
 
-      <StockAlertBanner items={belowMin} />
+      <StockAlertBanner items={belowMin} itemLabel={isFabric ? 'fabric' : 'accessory'} />
 
       {/* Item type + view tabs */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 16, flexWrap: 'wrap' }}>
@@ -603,7 +603,7 @@ export default function Stock() {
                 ) : filteredBalances.map(b => {
                   const pct = b.totalIn > 0 ? Math.round((b.balance / b.totalIn) * 100) : 0
                   const barColor = pct > 50 ? '#16a34a' : pct > 20 ? '#d97706' : '#dc2626'
-                  const isBelowMin = isFabric && b.minStockMeters != null && b.balance < b.minStockMeters!
+                  const isBelowMin = b.minStockMeters != null && b.balance < b.minStockMeters!
                   const rowBorderColor = isBelowMin ? '#dc2626' : '#16a34a'
                   const rowUnit = shortUnit(unitOf(b.referenceId))
                   return (

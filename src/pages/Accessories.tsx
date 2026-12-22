@@ -7,11 +7,12 @@ import { Modal, FormError, FormActions, statusBadge, LoadError, FilterBar } from
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 import { useAuth } from '../context/AuthContext'
+import { shortUnit } from '../utils/units'
 
 const UOMS = ['PCS', 'METER', 'KG', 'CONE'] as const
 
 const empty: CreateAccessoryRequest = {
-  accessoryName: '', typeId: '', unitOfMeasure: 'PCS', partyId: '',
+  accessoryName: '', typeId: '', unitOfMeasure: 'PCS', partyId: '', minStock: undefined,
 }
 
 export default function Accessories() {
@@ -76,6 +77,7 @@ export default function Accessories() {
       typeId: a.typeId,
       unitOfMeasure: a.unitOfMeasure,
       partyId: a.partyIds?.[0] ?? '',
+      minStock: a.minStock ?? undefined,
     })
     setError('')
     setShowForm(true)
@@ -92,9 +94,10 @@ export default function Accessories() {
         typeId: form.typeId,
         unitOfMeasure: form.unitOfMeasure,
         partyId: form.partyId || undefined,
+        minStock: form.minStock ?? null,
       }
       if (editing) await accessoriesApi.update(editing.id, payload)
-      else await accessoriesApi.create({ ...form, partyId: form.partyId || undefined })
+      else await accessoriesApi.create({ ...form, partyId: form.partyId || undefined, minStock: form.minStock ?? null })
       setShowForm(false); load()
     } catch (e: any) {
       if (isForbiddenError(e)) showError('Access Denied', PERMISSION_DENIED_MSG)
@@ -144,6 +147,17 @@ export default function Accessories() {
             </select>
           </div>
           <div className="form-group">
+            <label>Minimum limit ({shortUnit(form.unitOfMeasure)}) <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}>— low-stock warning threshold</span></label>
+            <input
+              type="number"
+              step="any"
+              min="0"
+              placeholder="e.g. 100"
+              value={form.minStock ?? ''}
+              onChange={e => setForm(p => ({ ...p, minStock: e.target.value === '' ? undefined : Number(e.target.value) }))}
+            />
+          </div>
+          <div className="form-group">
             <label>Purchase Party</label>
             <SearchableSelect
               value={form.partyId ?? ''}
@@ -180,13 +194,14 @@ export default function Accessories() {
                 <th>Category</th>
                 <th>Purchase Party</th>
                 <th>UOM</th>
+                <th style={{ textAlign: 'right' }}>Min limit</th>
                 <th>Status</th>
                 <th style={{ width: 80 }}></th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={8}><div className="empty-state">No accessories found</div></td></tr>
+                <tr><td colSpan={9}><div className="empty-state">No accessories found</div></td></tr>
               ) : filtered.map(a => (
                 <tr key={a.id}>
                   <td style={{ fontFamily: 'monospace', fontSize: 12, color: 'var(--text-muted)' }}>{a.accessoryCode}</td>
@@ -195,6 +210,7 @@ export default function Accessories() {
                   <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>{a.categoryName}</td>
                   <td style={{ fontSize: 12, maxWidth: 180 }}>{(a.partyNames && a.partyNames.length) ? a.partyNames.join(', ') : '—'}</td>
                   <td>{a.unitOfMeasure}</td>
+                  <td style={{ textAlign: 'right' }}>{a.minStock != null ? a.minStock.toLocaleString() : '—'}</td>
                   <td><span className={`badge ${statusBadge(a.status)}`}>{a.status}</span></td>
                   <td>
                     <div className="flex gap-2">

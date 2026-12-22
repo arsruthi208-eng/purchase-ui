@@ -392,7 +392,16 @@ async function salesOrderLinesHtml(orderId?: string): Promise<string> {
   let items: SchoolOrderItemResponse[] = []
   try { items = (await schoolOrdersApi.getById(orderId)).items ?? [] } catch { return '' }
   if (items.length === 0) return ''
-  const total = items.reduce((sum, i) => sum + Number(i.quantity), 0)
+  // One line per style (and gender / std): the size-wise lines are added together.
+  const grouped = new Map<string, { styleName: string; gender: string; standard: string; quantity: number }>()
+  items.forEach(it => {
+    const key = [it.styleName, it.gender, it.standard].join('|')
+    const line = grouped.get(key)
+    if (line) line.quantity += Number(it.quantity)
+    else grouped.set(key, { styleName: it.styleName, gender: it.gender, standard: it.standard, quantity: Number(it.quantity) })
+  })
+  const lines = [...grouped.values()]
+  const total = lines.reduce((sum, l) => sum + l.quantity, 0)
   return `
     <div class="section-title">Sales Order Details</div>
     <table>
@@ -401,21 +410,19 @@ async function salesOrderLinesHtml(orderId?: string): Promise<string> {
         <th>Style</th>
         <th>Gender</th>
         <th class="ctr">Std</th>
-        <th class="ctr">Size</th>
         <th class="num">Qty</th>
       </tr></thead>
       <tbody>
-        ${items.map((it, i) => `<tr>
+        ${lines.map((it, i) => `<tr>
           <td class="ctr">${i + 1}</td>
           <td style="font-weight:600">${esc(it.styleName)}</td>
           <td>${esc(it.gender)}</td>
           <td class="ctr">${esc(it.standard) || '—'}</td>
-          <td class="ctr">${esc(it.size) || '—'}</td>
-          <td class="num" style="font-weight:700">${Number(it.quantity).toLocaleString('en-IN')}</td>
+          <td class="num" style="font-weight:700">${it.quantity.toLocaleString('en-IN')}</td>
         </tr>`).join('')}
       </tbody>
       <tfoot><tr>
-        <td colspan="5" class="num">TOTAL</td>
+        <td colspan="4" class="num">TOTAL</td>
         <td class="num">${total.toLocaleString('en-IN')}</td>
       </tr></tfoot>
     </table>`

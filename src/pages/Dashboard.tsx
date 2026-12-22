@@ -5,6 +5,7 @@ import { dashboardApi, type ProductionReport, type DepartmentStatus, type Produc
 import { PRODUCTION_STAGES, STAGE_LABELS } from '../api/schoolOrders'
 import { stockApi, type StockBalanceSummary } from '../api/stock'
 import { fabricsApi } from '../api/fabrics'
+import { accessoriesApi } from '../api/accessories'
 import { LoadError, StockAlertBanner } from '../components/ui'
 import { shortUnit } from '../utils/units'
 
@@ -89,6 +90,8 @@ export default function Dashboard() {
   const [page, setPage] = useState(1)
   const [fabricBalances, setFabricBalances] = useState<StockBalanceSummary[]>([])
   const [fabricUnits, setFabricUnits] = useState<Record<string, string>>({})
+  const [accessoryBalances, setAccessoryBalances] = useState<StockBalanceSummary[]>([])
+  const [accessoryUnits, setAccessoryUnits] = useState<Record<string, string>>({})
 
   const load = () => {
     setLoading(true)
@@ -98,6 +101,10 @@ export default function Dashboard() {
       .catch((e: Error) => { setReport(null); setLoadError(e.message) })
       .finally(() => setLoading(false))
     stockApi.listBalances('FABRIC').then(setFabricBalances).catch(() => {/* non-blocking */})
+    stockApi.listBalances('ACCESSORY').then(setAccessoryBalances).catch(() => {/* non-blocking */})
+    accessoriesApi.list().then(list => {
+      setAccessoryUnits(Object.fromEntries(list.map(a => [a.id, a.unitOfMeasure])))
+    }).catch(() => {/* non-blocking */})
     fabricsApi.list().then(list => {
       setFabricUnits(Object.fromEntries(list.map(f => [f.id, f.unitOfMeasure])))
     }).catch(() => {/* non-blocking */})
@@ -126,7 +133,10 @@ export default function Dashboard() {
     )
   }, [report])
 
+  const hasFilter = !!(orderId || styleId || stage || query.trim())
+
   const filtered = useMemo(() => {
+    if (!hasFilter) return []
     const q = query.trim().toLowerCase()
     return rows.filter(row => {
       if (orderId && row.order.orderId !== orderId) return false
@@ -140,7 +150,7 @@ export default function Dashboard() {
         row.standard.toLowerCase().includes(q)
       )
     })
-  }, [rows, orderId, styleId, query, stage])
+  }, [rows, orderId, styleId, query, stage, hasFilter])
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const safePage = Math.min(page, pageCount)
@@ -167,16 +177,26 @@ export default function Dashboard() {
     unit: shortUnit(fabricUnits[b.referenceId] ?? 'METER'),
   }))
 
+  const accessoryBelowMin = accessoryBalances.filter(
+    b => b.minStockMeters != null && b.balance < b.minStockMeters!
+  ).map(b => ({
+    name: b.referenceName,
+    balance: b.balance,
+    minStockMeters: b.minStockMeters!,
+    unit: shortUnit(accessoryUnits[b.referenceId] ?? 'PCS'),
+  }))
+
   return (
     <div className="page">
       <div className="page-header">
         <div>
           <div className="page-title">Dashboard</div>
-          <div className="page-subtitle">Live style status by department — filter by school order</div>
+          <div className="page-subtitle">Live style status by department — pick a filter to see results</div>
         </div>
       </div>
 
-      <StockAlertBanner items={belowMin} />
+      <StockAlertBanner items={belowMin} itemLabel="fabric" />
+      <StockAlertBanner items={accessoryBelowMin} itemLabel="accessory" />
 
       <div className="card">
         <div className="card-header" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -218,7 +238,7 @@ export default function Dashboard() {
             </div>
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)', paddingBottom: 8, whiteSpace: 'nowrap' }}>
-            {filtered.length.toLocaleString()} style lines
+            {hasFilter ? `${filtered.length.toLocaleString()} style lines` : `${rows.length.toLocaleString()} style lines in total`}
             {filtered.length > PAGE_SIZE && ` · page ${safePage}/${pageCount}`}
           </div>
         </div>
@@ -227,6 +247,8 @@ export default function Dashboard() {
           <div className="loading">Loading production report…</div>
         ) : loadError ? (
           <LoadError message={loadError} onRetry={load} />
+        ) : !hasFilter ? (
+          <div className="empty-state">Choose a school order, style or stage, or type in the search box, to see results.</div>
         ) : filtered.length === 0 ? (
           <div className="empty-state">No style lines match the current filters.</div>
         ) : (

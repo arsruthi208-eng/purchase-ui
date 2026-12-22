@@ -23,6 +23,8 @@ export interface Accessory {
   categoryId: string
   categoryName: string
   unitOfMeasure: string
+  /** Low-stock warning threshold, in the accessory's unit. */
+  minStock?: number | null
   partyNames?: string[]
   partyIds?: string[]
   status: string
@@ -34,6 +36,7 @@ export interface CreateAccessoryRequest {
   typeId: string
   unitOfMeasure: string
   partyId?: string
+  minStock?: number | null
 }
 
 export const accessoriesApi = {
