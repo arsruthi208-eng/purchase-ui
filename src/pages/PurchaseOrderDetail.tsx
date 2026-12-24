@@ -265,8 +265,8 @@ export default function PurchaseOrderDetail() {
                 <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>{idx + 1}</td>
                 <td>{item.accessoryType ?? '—'}</td>
                 <td>
-                  <div style={{ fontWeight: 600 }}>{item.accessoryCode}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.accessoryName}</div>
+                  <div style={{ fontWeight: 600 }}>{item.accessoryName || item.accessoryCode}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.accessoryName ? item.accessoryCode : ''}</div>
                 </td>
                 <td>{item.unitOfMeasure}</td>
                 <td style={{ textAlign: 'right' }}>{item.orderedQuantity.toLocaleString()} {shortUnit(item.unitOfMeasure)}</td>
