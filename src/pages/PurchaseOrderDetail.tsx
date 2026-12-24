@@ -15,12 +15,6 @@ const SIGN_ROLES = [
   { role: 'AUTHORISED_BY', label: 'Authorised by', requiredStatus: 'CHECKED'   },
 ]
 
-function fmtSignedAt(iso: string) {
-  const d = new Date(iso)
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-    + ' ' + d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
-}
-
 export default function PurchaseOrderDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -182,47 +176,6 @@ export default function PurchaseOrderDetail() {
         </StatsStrip>
       </div>
 
-      {/* ── Section 2: E-Signatures ── */}
-      {(() => {
-        const sigs = po.signatures ?? []
-        const allRolesWithStatus = SIGN_ROLES.map(r => ({
-          ...r,
-          sig: sigs.find(s => s.role === r.role) ?? null,
-        }))
-        return (
-          <div className="card" style={{ marginBottom: 20 }}>
-            <div className="card-header" style={{ borderBottom: '1px solid var(--border)' }}>
-              <h2 style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
-                Signatures
-              </h2>
-            </div>
-            <div style={{ padding: '16px 20px', display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-              {allRolesWithStatus.map(({ role, label, sig }) => (
-                <div key={role} style={{
-                  flex: '1 1 200px', border: '1px solid var(--border)', borderRadius: 8,
-                  padding: 14, background: sig ? '#f0fdf4' : '#f8fafc', minWidth: 180
-                }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', marginBottom: 8 }}>
-                    {label}
-                  </div>
-                  {sig ? (
-                    <>
-                      <img src={sig.signatureImage} alt="signature" style={{ height: 56, maxWidth: '100%', objectFit: 'contain', display: 'block', marginBottom: 6 }} />
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#166534' }}>{sig.signerName}</div>
-                      <div style={{ fontSize: 11, color: '#16a34a', marginTop: 2 }}>{fmtSignedAt(sig.signedAt)}</div>
-                    </>
-                  ) : (
-                    <div style={{ height: 56, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: 12 }}>
-                      Not yet signed
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )
-      })()}
-
       {/* ── Fabric requirement by style ── */}
       {!isAccessory && (po.schoolOrders?.length ?? 0) > 0 && (
         <div className="card" style={{ marginBottom: 20 }}>
@@ -325,8 +278,8 @@ export default function PurchaseOrderDetail() {
                 <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>{idx + 1}</td>
                 <td>{item.fabricType ?? '—'}</td>
                 <td>
-                  <div style={{ fontWeight: 600 }}>{item.fabricCode}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.fabricName}</div>
+                  <div style={{ fontWeight: 600 }}>{item.fabricName || item.fabricCode}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.fabricName ? item.fabricCode : ''}</div>
                 </td>
                 <td>{item.colourName ?? '—'}</td>
                 <td style={{ textAlign: 'right' }}>{item.widthInches != null ? `${item.widthInches}"` : '—'}</td>
