@@ -690,7 +690,7 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
             <thead>
               <tr>
                 <th>PO Number</th>
-                <th>Sales Order</th>
+                {!isAccessory && <th>Sales Order</th>}
                 <th>Purchase Party</th>
                 <SortableTh label="Date" desc={sortDesc} onToggle={() => setSortDesc(p => !p)} />
                 <th>Expected</th>
@@ -702,7 +702,7 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
             <tbody>
               {displayedPos.length === 0 ? (
                 <tr>
-                  <td colSpan={8}>
+                  <td colSpan={isAccessory ? 7 : 8}>
                     <div className="empty-state">
                       <FileText size={40} />
                       <p>No {isAccessory ? 'accessory' : 'fabric'} purchase orders yet. Create your first PO.</p>
@@ -716,10 +716,12 @@ export default function PurchaseOrders({ kind = 'FABRIC' }: { kind?: PoKind }) {
                   onClick={() => navigate(`${listPath}/${po.id}`)}
                 >
                   <td style={{ fontWeight: 600, color: 'var(--navy)' }}>{po.poNumber}</td>
-                  <td style={{ fontSize: 12 }}>
-                    <div style={{ fontWeight: 600 }}>{po.schoolOrderNumbers?.length ? po.schoolOrderNumbers.join(', ') : (po.schoolOrderNumber ?? '—')}</div>
-                    {(po.schoolNames?.length || po.schoolName) && <div style={{ color: 'var(--text-muted)' }}>{po.schoolNames?.length ? po.schoolNames.join(', ') : po.schoolName}</div>}
-                  </td>
+                  {!isAccessory && (
+                    <td style={{ fontSize: 12 }}>
+                      <div style={{ fontWeight: 600 }}>{po.schoolOrderNumbers?.length ? po.schoolOrderNumbers.join(', ') : (po.schoolOrderNumber ?? '—')}</div>
+                      {(po.schoolNames?.length || po.schoolName) && <div style={{ color: 'var(--text-muted)' }}>{po.schoolNames?.length ? po.schoolNames.join(', ') : po.schoolName}</div>}
+                    </td>
+                  )}
                   <td>{po.purchasePartyName ?? '—'}</td>
                   <td>{po.poDate}</td>
                   <td style={{ color: 'var(--text-muted)' }}>{(po as any).expectedDeliveryDate ?? '—'}</td>
