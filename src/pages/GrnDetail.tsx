@@ -1,16 +1,36 @@
-import { useState } from 'react'
+import React, { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { FileText, Download } from '../icons'
+import { FileText, Download, Trash2 } from '../icons'
 import { exportGrnDetail } from '../utils/grnExcel'
-import { grnApi, type GrnDetail as GrnDetailType } from '../api/grn'
+import { grnApi, type GrnDetail as GrnDetailType, type UpdateGrnItemRequest } from '../api/grn'
 import { fabricsApi } from '../api/fabrics'
 import { accessoriesApi } from '../api/accessories'
 import { useApiData, useApiList } from '../hooks/useApiData'
 import { BackButton, InfoRow, DocStat, StatsStrip, StatDivider, statusBadge, Modal, FormError, FormActions, today } from '../components/ui'
+import { SearchableSelect } from '../components/ui/SearchableSelect'
 import { GrnBillForm, emptyBill, billFromExisting, billToRequest, type BillFormState } from '../components/GrnBillForm'
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
-import { shortUnit, sharedUnitSuffix } from '../utils/units'
+import { shortUnit, sharedUnitSuffix, unitWord } from '../utils/units'
+import type { RollEntry } from '../api/fabricRolls'
+import { fabricRollsApi } from '../api/fabricRolls'
+
+/** Per-line state for the edit modal */
+interface EditLineState {
+  id?: string            // existing item id; undefined = new
+  kind: 'FABRIC' | 'ACCESSORY'
+  fabricId: string
+  fabricLabel: string
+  accessoryId?: string
+  colourId?: string
+  receivedQty: number
+  toleranceQty: number
+  unitPrice: number
+  unitOfMeasure: string
+  notes: string
+  rolls: RollEntry[]
+  startRollNo: number
+}
 
 export default function GrnDetail() {
   const { id } = useParams<{ id: string }>()
@@ -27,6 +47,15 @@ export default function GrnDetail() {
   const [billForm, setBillForm] = useState<BillFormState>(emptyBill(today()))
   const [billErr, setBillErr] = useState('')
   const [billSaving, setBillSaving] = useState(false)
+
+  // ── Edit GRN state ──────────────────────────────────────────────────────────
+  const [editOpen, setEditOpen] = useState(false)
+  const [editDate, setEditDate] = useState('')
+  const [editVehicle, setEditVehicle] = useState('')
+  const [editNotes, setEditNotes] = useState('')
+  const [editLines, setEditLines] = useState<EditLineState[]>([])
+  const [editErr, setEditErr] = useState('')
+  const [editSaving, setEditSaving] = useState(false)
 
   const openBill = () => {
     if (!grn) return
@@ -51,6 +80,104 @@ export default function GrnDetail() {
     setActionBusy(true)
     try { await grnApi.confirm(grn.id); reload() }
     catch (e: any) { isForbiddenError(e) ? showError('Access Denied', PERMISSION_DENIED_MSG) : showError('Confirm Failed', e.message) } finally { setActionBusy(false) }
+  }
+
+  const openEdit = async () => {
+    if (!grn) return
+    setEditDate(grn.receivedDate)
+    setEditVehicle(grn.vehicleNumber ?? '')
+    setEditNotes(grn.notes ?? '')
+    setEditErr('')
+    const isAcc = grn.grnKind === 'ACCESSORY'
+    const lines: EditLineState[] = await Promise.all(grn.items.map(async item => {
+      if (isAcc) {
+        const acc = accessories.find(a => a.accessoryCode === item.fabricCode)
+        return {
+          id: item.id, kind: 'ACCESSORY' as const,
+          fabricId: '', fabricLabel: item.itemName,
+          accessoryId: acc?.id ?? '',
+          receivedQty: Number(item.receivedQuantity),
+          toleranceQty: Number(item.toleranceQuantity),
+          unitPrice: Number(item.unitPrice),
+          unitOfMeasure: item.unitOfMeasure ?? 'PCS',
+          notes: item.notes ?? '',
+          rolls: [], startRollNo: 1,
+        }
+      }
+      const fab = fabrics.find(f => f.fabricCode === item.fabricCode)
+      let startRollNo = 1
+      try { if (fab) startRollNo = await fabricRollsApi.nextRollNumber(fab.id) } catch { /* ignore */ }
+      // Pending rolls are displayed as FabricRoll with status PENDING — convert back to RollEntry
+      const rolls: RollEntry[] = item.rolls
+        .filter(r => (r as any).status === 'PENDING' || item.rolls.length > 0)
+        .map(r => ({ quantityMeters: Number(r.quantityMeters), unitPrice: Number(r.unitPrice ?? 0) }))
+      return {
+        id: item.id, kind: 'FABRIC' as const,
+        fabricId: fab?.id ?? '',
+        fabricLabel: `${item.itemCode} — ${item.itemName}`,
+        receivedQty: Number(item.receivedQuantity),
+        toleranceQty: Number(item.toleranceQuantity),
+        unitPrice: Number(item.unitPrice),
+        unitOfMeasure: item.unitOfMeasure ?? 'METER',
+        notes: item.notes ?? '',
+        rolls, startRollNo,
+      }
+    }))
+    setEditLines(lines)
+    setEditOpen(true)
+  }
+
+  const updEditLine = (i: number, patch: Partial<EditLineState>) =>
+    setEditLines(prev => prev.map((l, j) => j === i ? { ...l, ...patch } : l))
+
+  const addEditRoll = (i: number) =>
+    setEditLines(prev => prev.map((l, j) => j === i
+      ? { ...l, rolls: [...l.rolls, { quantityMeters: 0, unitPrice: 0 }] } : l))
+
+  const removeEditRoll = (i: number, ri: number) =>
+    setEditLines(prev => prev.map((l, j) => j === i
+      ? { ...l, rolls: l.rolls.filter((_, k) => k !== ri) } : l))
+
+  const updEditRoll = (i: number, ri: number, qty: number) =>
+    setEditLines(prev => prev.map((l, j) => j === i
+      ? { ...l, rolls: l.rolls.map((r, k) => k === ri ? { ...r, quantityMeters: qty } : r) } : l))
+
+  const saveEdit = async () => {
+    if (!grn) return
+    if (!editDate) { setEditErr('Received date is required'); return }
+    const isAcc = grn.grnKind === 'ACCESSORY'
+    if (isAcc) {
+      if (editLines.some(l => !l.accessoryId)) { setEditErr('Each line needs an accessory'); return }
+      if (!editLines.some(l => l.receivedQty > 0)) { setEditErr('Enter received quantity for at least one line'); return }
+    } else {
+      if (editLines.some(l => !l.fabricId)) { setEditErr('Each line needs a fabric selected'); return }
+      if (editLines.some(l => l.rolls.length === 0)) { setEditErr('Each line needs at least one roll'); return }
+      if (editLines.some(l => l.rolls.some(r => r.quantityMeters <= 0))) { setEditErr('Every roll must have a quantity > 0'); return }
+    }
+    setEditSaving(true); setEditErr('')
+    try {
+      const items: UpdateGrnItemRequest[] = isAcc
+        ? editLines.filter(l => l.receivedQty > 0).map(l => ({
+            id: l.id, accessoryId: l.accessoryId,
+            receivedQuantity: l.receivedQty, toleranceQuantity: l.toleranceQty,
+            unitPrice: l.unitPrice, notes: l.notes || undefined,
+          }))
+        : editLines.map(l => ({
+            id: l.id, fabricId: l.fabricId,
+            receivedQuantity: 0, toleranceQuantity: l.toleranceQty,
+            unitPrice: l.unitPrice, notes: l.notes || undefined,
+            rolls: l.rolls,
+          }))
+      await grnApi.update(grn.id, {
+        receivedDate: editDate,
+        vehicleNumber: editVehicle || undefined,
+        notes: editNotes || undefined,
+        items,
+      })
+      setEditOpen(false); reload()
+    } catch (e: any) {
+      isForbiddenError(e) ? setEditErr(PERMISSION_DENIED_MSG) : setEditErr(e.message)
+    } finally { setEditSaving(false) }
   }
 
   if (loading) return <div className="page"><div className="loading">Loading…</div></div>
@@ -85,6 +212,9 @@ export default function GrnDetail() {
           <button className="btn btn-secondary" onClick={() => {
             try { exportGrnDetail(grn) } catch (e: any) { showError('Export Failed', e.message ?? 'Could not export GRN') }
           }}><Download size={16} />Export Excel</button>
+          {grn.status !== 'CONFIRMED' && (
+            <button className="btn btn-secondary" onClick={openEdit}>Edit GRN</button>
+          )}
           {grn.status !== 'CONFIRMED' && (
             <button className="btn btn-primary" disabled={actionBusy}
               onClick={() => showConfirm('Confirm GRN', isAccessory ? 'Please ensure the accessories have been received and stored in the stockroom. This cannot be undone.' : 'Please ensure that the fabric rolls have been received and stored in the stockroom. This cannot be undone.', doConfirmGrn)}>
@@ -154,6 +284,169 @@ export default function GrnDetail() {
           <FormError message={billErr} />
           <GrnBillForm value={billForm} onChange={setBillForm} />
           <FormActions onCancel={() => setBillOpen(false)} onSave={saveBill} saving={billSaving} />
+        </Modal>
+      )}
+
+      {/* ── Edit GRN Modal ── */}
+      {editOpen && (
+        <Modal title={`Edit GRN — ${grn.grnNumber}`} onClose={() => setEditOpen(false)} width={860}>
+          <FormError message={editErr} />
+
+          {/* Header fields */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
+            <div className="form-group">
+              <label>Received Date *</label>
+              <input type="date" value={editDate} onChange={e => setEditDate(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label>Vehicle Number</label>
+              <input value={editVehicle} onChange={e => setEditVehicle(e.target.value)} placeholder="e.g. TN 01 AB 1234" />
+            </div>
+            <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+              <label>Notes</label>
+              <input value={editNotes} onChange={e => setEditNotes(e.target.value)} placeholder="Optional remarks" />
+            </div>
+          </div>
+
+          {/* Items */}
+          <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--navy)', marginBottom: 10, borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
+            Received Items
+          </div>
+
+          <div style={{ border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+            {editLines.map((line, idx) => {
+              const unit = shortUnit(line.unitOfMeasure)
+              const rollsTotal = line.rolls.reduce((s, r) => s + r.quantityMeters, 0)
+              const inputSt = { padding: '5px 8px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 13 } as React.CSSProperties
+              return (
+                <div key={idx} style={{ borderTop: idx === 0 ? 'none' : '1px solid var(--border)', padding: '12px 16px', background: '#fff' }}>
+                  {/* Item header */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                    <span style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--navy)', color: '#fff', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{idx + 1}</span>
+                    <span style={{ fontWeight: 700, color: 'var(--navy)', fontSize: 13 }}>{line.fabricLabel || (isAccessory ? 'Accessory line' : 'Fabric line')}</span>
+                    {grn.isSample && editLines.length > 1 && (
+                      <button type="button" onClick={() => setEditLines(p => p.filter((_, j) => j !== idx))}
+                        style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626', padding: 4 }}>
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Accessory line controls */}
+                  {isAccessory ? (
+                    <div style={{ display: 'grid', gridTemplateColumns: grn.isSample ? '1fr 130px 130px' : '130px 130px', gap: 10, alignItems: 'center' }}>
+                      {grn.isSample && (
+                        <div>
+                          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 3 }}>Accessory</div>
+                          <SearchableSelect
+                            value={line.accessoryId ?? ''}
+                            onChange={v => {
+                              const a = accessories.find(x => x.id === v)
+                              updEditLine(idx, { accessoryId: v, fabricLabel: a ? `${a.accessoryCode} — ${a.accessoryName}` : '', unitOfMeasure: a?.unitOfMeasure ?? 'PCS' })
+                            }}
+                            placeholder="Select accessory"
+                            options={accessories.map(a => ({ value: a.id, label: `${a.accessoryCode} — ${a.accessoryName}`, sublabel: a.typeName }))}
+                          />
+                        </div>
+                      )}
+                      <div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 3 }}>Qty ({unit})</div>
+                        <input type="number" min="0" step="any" value={line.receivedQty || ''} style={{ ...inputSt, width: 110, textAlign: 'right' }}
+                          onChange={e => updEditLine(idx, { receivedQty: Number(e.target.value) })} />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 3 }}>Rate / {unit}</div>
+                        <input type="number" min="0" step="any" value={line.unitPrice || ''} style={{ ...inputSt, width: 110, textAlign: 'right' }}
+                          onChange={e => updEditLine(idx, { unitPrice: Number(e.target.value) })} />
+                      </div>
+                    </div>
+                  ) : (
+                    /* Fabric line controls */
+                    <div>
+                      {grn.isSample && (
+                        <div style={{ marginBottom: 10 }}>
+                          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 3 }}>Fabric</div>
+                          <SearchableSelect
+                            value={line.fabricId}
+                            onChange={async v => {
+                              const f = fabrics.find(x => x.id === v)
+                              let startRollNo = 1
+                              try { if (v) startRollNo = await fabricRollsApi.nextRollNumber(v) } catch { /* ignore */ }
+                              updEditLine(idx, { fabricId: v, fabricLabel: f ? `${f.fabricCode} — ${f.fabricName}` : '', unitOfMeasure: f?.unitOfMeasure ?? 'METER', startRollNo })
+                            }}
+                            placeholder="Select fabric"
+                            options={fabrics.map(f => ({ value: f.id, label: `${f.fabricCode} — ${f.fabricName}`, sublabel: f.fabricType }))}
+                          />
+                        </div>
+                      )}
+                      {/* Roll rows */}
+                      {line.rolls.length > 0 && (
+                        <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse', marginBottom: 8 }}>
+                          <thead>
+                            <tr>
+                              <th style={{ padding: '4px 8px', textAlign: 'left', color: 'var(--text-muted)', fontWeight: 600, width: 80 }}>Roll #</th>
+                              <th style={{ padding: '4px 8px', textAlign: 'left', color: 'var(--text-muted)', fontWeight: 600 }}>{unitWord(line.unitOfMeasure)} on label</th>
+                              <th style={{ width: 32 }} />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {line.rolls.map((r, ri) => (
+                              <tr key={ri}>
+                                <td style={{ padding: '3px 8px' }}>
+                                  <span style={{ display: 'inline-block', minWidth: 36, padding: '2px 8px', background: 'var(--navy)', color: '#fff', borderRadius: 10, fontFamily: 'monospace', fontWeight: 700, fontSize: 12, textAlign: 'center' }}>
+                                    {line.startRollNo + ri}
+                                  </span>
+                                </td>
+                                <td style={{ padding: '3px 8px' }}>
+                                  <input type="number" step="0.01" min="0.01" placeholder="e.g. 40.80"
+                                    value={r.quantityMeters || ''}
+                                    onChange={e => updEditRoll(idx, ri, Number(e.target.value))}
+                                    style={{ width: 140, ...inputSt }} />
+                                  <span style={{ marginLeft: 6, fontSize: 12, color: 'var(--text-muted)' }}>{unit}</span>
+                                </td>
+                                <td>
+                                  <button type="button" onClick={() => removeEditRoll(idx, ri)}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626', padding: 4 }}>
+                                    <Trash2 size={13} />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <button type="button" onClick={() => addEditRoll(idx)}
+                          style={{ fontSize: 12, padding: '4px 12px', cursor: 'pointer', background: '#fff', border: '1px dashed var(--navy)', color: 'var(--navy)', borderRadius: 6, fontWeight: 600 }}>
+                          + Add Roll
+                        </button>
+                        {rollsTotal > 0 && <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Total {rollsTotal.toFixed(2)} {unit}</span>}
+                      </div>
+                    </div>
+                  )}
+                  {/* Per-line notes */}
+                  <div style={{ marginTop: 10 }}>
+                    <input value={line.notes} onChange={e => updEditLine(idx, { notes: e.target.value })}
+                      placeholder="Notes for this item (optional)"
+                      style={{ ...inputSt, width: '100%' }} />
+                  </div>
+                </div>
+              )
+            })}
+
+            {/* Add line (sample GRNs only) */}
+            {grn.isSample && (
+              <div style={{ padding: '8px 16px', background: '#f8fafc', borderTop: '2px solid var(--border)' }}>
+                <button type="button"
+                  onClick={() => setEditLines(p => [...p, { id: undefined, kind: isAccessory ? 'ACCESSORY' : 'FABRIC', fabricId: '', fabricLabel: '', accessoryId: '', receivedQty: 0, toleranceQty: 0, unitPrice: 0, unitOfMeasure: isAccessory ? 'PCS' : 'METER', notes: '', rolls: [], startRollNo: 1 }])}
+                  style={{ fontSize: 12, padding: '4px 12px', cursor: 'pointer', background: '#fff', border: '1px dashed var(--navy)', color: 'var(--navy)', borderRadius: 6, fontWeight: 600 }}>
+                  + Add Item
+                </button>
+              </div>
+            )}
+          </div>
+
+          <FormActions onCancel={() => setEditOpen(false)} onSave={saveEdit} saving={editSaving} saveLabel="Save Changes" />
         </Modal>
       )}
 
