@@ -1,6 +1,6 @@
 import logoSrc from '../assets/apple-uniformm-logo.png'
 
-export const COMPANY_GST = '33AAGCA5247H1Z6'
+export const COMPANY_GST = '33ABPFA4598R1ZG'
 export const COMPANY_ADDRESS = `
   3/190-A, Akkarai Negamam II Cross, Konamoolai (Po), Mettupalayam Road, Sathyamangalam,<br>
   Erode Dt., Pincode: 638 402<br>
