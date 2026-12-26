@@ -5,7 +5,7 @@ export interface FabricRoll {
   rollNumber: number
   quantityMeters: number
   unitPrice: number
-  status: 'AVAILABLE' | 'IN_USE' | 'CONSUMED'
+  status: 'AVAILABLE' | 'IN_USE' | 'WITH_PARTY' | 'CONSUMED'
   /** Quantity this roll gave to a confirmed cutting line (absent for older DCs) */
   consumedQuantity?: number | null
   /** consumedQuantity was rebuilt for a DC confirmed before per-roll tracking */

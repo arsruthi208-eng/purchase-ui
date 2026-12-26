@@ -16,6 +16,13 @@ export interface JobOrderGrnSummary {
   billTotal?: number
 }
 
+export interface JobOrderGrnRoll {
+  rollId: string
+  rollNumber: number
+  sentMeters: number
+  returnedMeters: number
+}
+
 export interface JobOrderGrnItem {
   id: string
   jobOrderItemId: string
@@ -29,6 +36,8 @@ export interface JobOrderGrnItem {
   unitPrice: number
   amount: number
   notes?: string
+  fabricId?: string
+  rolls: JobOrderGrnRoll[]
 }
 
 export interface JobOrderGrnBillRequest {
@@ -73,6 +82,8 @@ export interface JobOrderGrnItemRequest {
   receivedQuantity: number
   unitPrice?: number
   notes?: string
+  /** Fabric lines: rolls coming back with their returned metres */
+  rolls?: { rollId: string; returnedMeters: number }[]
 }
 
 export interface CreateJobOrderGrnRequest {

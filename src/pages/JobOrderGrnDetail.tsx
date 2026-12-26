@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { FileText, Pencil, Printer, Download, Trash2 } from '../icons'
 import { jobOrderGrnsApi, type JobOrderGrnDetail as JobOrderGrnDetailType } from '../api/jobOrderGrns'
@@ -156,7 +156,8 @@ export default function JobOrderGrnDetail() {
           </thead>
           <tbody>
             {grn.items.map((i, idx) => (
-              <tr key={i.id}>
+              <Fragment key={i.id}>
+              <tr>
                 <td>{idx + 1}</td>
                 <td style={{ fontWeight: 600 }}>
                   {i.description}
@@ -169,6 +170,21 @@ export default function JobOrderGrnDetail() {
                 <td style={{ textAlign: 'right' }}>{m(i.unitPrice)}</td>
                 <td style={{ textAlign: 'right', fontWeight: 600 }}>{m(i.amount)}</td>
               </tr>
+              {i.rolls && i.rolls.length > 0 && (
+                <tr>
+                  <td />
+                  <td colSpan={7} style={{ paddingTop: 0 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
+                      {i.rolls.map(r => (
+                        <span key={r.rollId} style={{ padding: '2px 8px', borderRadius: 6, border: '1px solid var(--border)', background: '#f8fafc', color: 'var(--text-muted)' }}>
+                          Roll #{r.rollNumber}: sent {formatQty(r.sentMeters)} m · returned {formatQty(r.returnedMeters)} m
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
           <tfoot>

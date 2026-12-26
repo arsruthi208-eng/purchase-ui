@@ -61,7 +61,7 @@ const ACC_HEAD = ['GRN No', 'Received Date', 'Purchase Party', 'PO No', 'Item Co
 const ACC_WIDTHS = [16, 13, 26, 16, 14, 26, 14, 14, 11, 9, 11, 14, 28]
 
 const poLabel = (g: GrnDetail) => g.isSample ? 'SAMPLE (No PO)' : g.poNumber
-const rollStatus = (r: { status?: string }) => (r.status === 'PENDING' ? 'Pending' : r.status === 'IN_USE' ? 'In Use' : r.status === 'CONSUMED' ? 'Consumed' : 'Available')
+const rollStatus = (r: { status?: string }) => (r.status === 'PENDING' ? 'Pending' : r.status === 'IN_USE' ? 'In Use' : r.status === 'WITH_PARTY' ? 'With party' : r.status === 'CONSUMED' ? 'Consumed' : 'Available')
 const itemCode = (i: GrnDetail['items'][number]) => i.itemCode ?? i.fabricCode
 const itemName = (i: GrnDetail['items'][number]) => i.itemName ?? i.fabricName
 

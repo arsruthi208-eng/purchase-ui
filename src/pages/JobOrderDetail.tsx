@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { FileText, Pencil, Printer, Download } from '../icons'
 import { jobOrdersApi, type JobOrderDetail as JobOrderDetailType } from '../api/jobOrders'
@@ -45,7 +45,10 @@ export default function JobOrderDetail() {
   const isDraft = jo.status === 'DRAFT'
   const canReceive = jo.status === 'OPEN' || jo.status === 'PARTIALLY_RECEIVED'
   const canClose = canReceive || jo.status === 'RECEIVED'
-  const pendingQty = jo.items.reduce((s, i) => s + Math.max(i.balanceQuantity, 0), 0)
+  const pendingQty = jo.items.reduce((s, i) => s + Math.max(i.pendingQuantity ?? i.balanceQuantity, 0), 0)
+  const fabricItems = jo.items.filter(i => i.fabricId)
+  const fabricSent = fabricItems.reduce((s, i) => s + i.orderedQuantity, 0)
+  const fabricUnreturned = fabricItems.reduce((s, i) => s + Math.max(i.pendingQuantity, 0), 0)
   const totalReceived = jo.items.reduce((s, i) => s + i.receivedQuantity, 0)
   const busy = busyId === jo.id
 
@@ -70,7 +73,7 @@ export default function JobOrderDetail() {
           </button>
           {isDraft && <button className="btn btn-secondary" onClick={() => setEditing(true)}><Pencil size={16} />Edit</button>}
           {isDraft && (
-            <button className="btn btn-primary" disabled={busy} onClick={() => requestStatusChange(jo, 'OPEN')}>
+            <button className="btn btn-primary" disabled={busy} onClick={() => requestStatusChange(jo, 'OPEN', undefined, fabricSent)}>
               {busy ? 'Opening…' : 'Open Job Order'}
             </button>
           )}
@@ -78,7 +81,7 @@ export default function JobOrderDetail() {
             <button className="btn btn-primary" onClick={() => navigate(`/job-order-grns?jobOrderId=${jo.id}`)}>New GRN</button>
           )}
           {canClose && (
-            <button className="btn btn-secondary" disabled={busy} onClick={() => requestStatusChange(jo, 'CLOSED', pendingQty)}>
+            <button className="btn btn-secondary" disabled={busy} onClick={() => requestStatusChange(jo, 'CLOSED', pendingQty, fabricUnreturned)}>
               {busy ? 'Closing…' : 'Close Job Order'}
             </button>
           )}
@@ -124,23 +127,46 @@ export default function JobOrderDetail() {
             <tr>
               <th style={{ width: 44 }}>#</th><th>Description</th><th>Unit</th>
               <th style={{ textAlign: 'right' }}>Ordered</th><th style={{ textAlign: 'right' }}>Received</th>
-              <th style={{ textAlign: 'right' }}>Balance</th><th style={{ textAlign: 'right' }}>Unit Price</th>
+              <th style={{ textAlign: 'right' }}>Pending</th><th style={{ textAlign: 'right' }}>Unit Price</th>
               <th style={{ textAlign: 'right' }}>Amount</th><th>Status</th>
             </tr>
           </thead>
           <tbody>
             {jo.items.map(i => (
-              <tr key={i.id}>
-                <td>{i.lineNo}</td>
-                <td style={{ fontWeight: 600 }}>{i.description}</td>
-                <td>{shortUnit(i.unitOfMeasure) || i.unitOfMeasure}</td>
-                <td style={{ textAlign: 'right' }}>{formatQty(i.orderedQuantity)}</td>
-                <td style={{ textAlign: 'right' }}>{formatQty(i.receivedQuantity)}</td>
-                <td style={{ textAlign: 'right', color: i.balanceQuantity < 0 ? '#b45309' : undefined }}>{formatQty(i.balanceQuantity)}</td>
-                <td style={{ textAlign: 'right' }}>{formatInr(i.unitPrice)}</td>
-                <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatInr(i.amount)}</td>
-                <td><span className={`badge ${statusBadge(i.status === 'PARTIAL' ? 'PARTIALLY_RECEIVED' : i.status)}`}>{i.status}</span></td>
-              </tr>
+              <Fragment key={i.id}>
+                <tr>
+                  <td>{i.lineNo}</td>
+                  <td style={{ fontWeight: 600 }}>{i.description}</td>
+                  <td>{shortUnit(i.unitOfMeasure) || i.unitOfMeasure}</td>
+                  <td style={{ textAlign: 'right' }}>{formatQty(i.orderedQuantity)}</td>
+                  <td style={{ textAlign: 'right' }}>{formatQty(i.receivedQuantity)}</td>
+                  <td style={{ textAlign: 'right', color: i.pendingQuantity < 0 ? '#b45309' : undefined }}>{formatQty(i.pendingQuantity)}</td>
+                  <td style={{ textAlign: 'right' }}>{formatInr(i.unitPrice)}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatInr(i.amount)}</td>
+                  <td><span className={`badge ${statusBadge(i.status === 'PARTIAL' ? 'PARTIALLY_RECEIVED' : i.status)}`}>{i.status}</span></td>
+                </tr>
+                {i.rolls && i.rolls.length > 0 && (
+                  <tr>
+                    <td />
+                    <td colSpan={8} style={{ paddingTop: 0 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
+                        {i.rolls.map(r => {
+                          const back = r.returnedMeters != null
+                          return (
+                            <span key={r.rollId} style={{
+                              padding: '2px 8px', borderRadius: 6, border: '1px solid var(--border)',
+                              background: back ? '#dcfce7' : '#f8fafc', color: back ? '#15803d' : 'var(--text-muted)',
+                            }}>
+                              Roll #{r.rollNumber}: sent {formatQty(r.sentMeters)} m
+                              {back ? ` · returned ${formatQty(r.returnedMeters as number)} m` : jo.status === 'DRAFT' ? ' · locked' : ' · with party'}
+                            </span>
+                          )
+                        })}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
           </tbody>
           <tfoot>

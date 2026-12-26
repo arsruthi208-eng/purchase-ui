@@ -8,16 +8,28 @@ interface Deps {
   onDone: () => void
 }
 
-/** Confirmation text for a job order status change. `pendingQty` is the quantity still to be received, when known. */
-function confirmText(joNumber: string, party: string | undefined, from: string, to: string, pendingQty?: number) {
+const metres = (v: number) => `${v.toLocaleString('en-IN', { maximumFractionDigits: 3 })} m`
+
+/**
+ * Confirmation text for a job order status change. `pendingQty` is the quantity still to be received, when known.
+ * `fabricMeters` is the fabric on the job order's rolls: sent out when opening, not yet returned when closing.
+ */
+function confirmText(joNumber: string, party: string | undefined, from: string, to: string, pendingQty?: number, fabricMeters?: number) {
   const forParty = party ? ` for ${party}` : ''
-  if (to === 'OPEN')
-    return { title: 'Open Job Order', label: 'Open', message: `Open job order ${joNumber}${forParty}? Once opened it can no longer be edited or deleted, and goods can be received against it.` }
+  if (to === 'OPEN') {
+    const stock = fabricMeters && fabricMeters > 0
+      ? ` ${metres(fabricMeters)} of fabric will be deducted from stock now and goes back into stock as each GRN is confirmed.`
+      : ''
+    return { title: 'Open Job Order', label: 'Open', message: `Open job order ${joNumber}${forParty}? Once opened it can no longer be edited or deleted, and goods can be received against it.${stock}` }
+  }
+  const writeOff = fabricMeters && fabricMeters > 0
+    ? ` ${metres(fabricMeters)} of fabric that has not come back will be written off from stock (it is already deducted).`
+    : ''
   const notFullyReceived = from === 'OPEN' || from === 'PARTIALLY_RECEIVED'
   const pending = pendingQty && pendingQty > 0 ? ` ${pendingQty.toLocaleString('en-IN', { maximumFractionDigits: 3 })} is still pending.` : ''
   return {
     title: 'Close Job Order', label: 'Close',
-    message: `Close job order ${joNumber}${forParty}?${notFullyReceived ? ` It is not fully received yet.${pending} No further GRNs can be raised once closed.` : ' It will be marked as closed.'}`,
+    message: `Close job order ${joNumber}${forParty}?${notFullyReceived ? ` It is not fully received yet.${pending} No further GRNs can be raised once closed.` : ' It will be marked as closed.'}${writeOff}`,
   }
 }
 
@@ -29,8 +41,9 @@ export function useJobOrderStatusAction({ showConfirm, showError, onDone }: Deps
     jo: { id: string; joNumber: string; purchasePartyName?: string; status: string },
     newStatus: 'OPEN' | 'CLOSED',
     pendingQty?: number,
+    fabricMeters?: number,
   ) => {
-    const t = confirmText(jo.joNumber, jo.purchasePartyName, jo.status, newStatus, pendingQty)
+    const t = confirmText(jo.joNumber, jo.purchasePartyName, jo.status, newStatus, pendingQty, fabricMeters)
     showConfirm(t.title, t.message, async () => {
       setBusyId(jo.id)
       try { await jobOrdersApi.updateStatus(jo.id, newStatus); onDone() }

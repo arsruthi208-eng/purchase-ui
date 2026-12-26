@@ -10,8 +10,14 @@ import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 import { formatInr, formatQty, lineAmount, num, sumAmounts, round2 } from '../utils/jobOrderCalc'
 import { shortUnit } from '../utils/units'
 
+/** One roll of a fabric line: it comes back (checked) with the metres actually returned. */
+interface RollState { rollId: string; rollNumber: number; sent: number; returned: string; checked: boolean }
+
 interface LineState {
   jobOrderItemId: string
+  /** Fabric line: quantity is the sum of the checked rolls' returned metres */
+  fabric: boolean
+  rolls: RollState[]
   description: string
   unit: string
   ordered: number
@@ -34,9 +40,21 @@ interface FormState {
 const buildLines = (jo: JobOrderDetail, grn?: JobOrderGrnDetail): LineState[] =>
   jo.items.map(i => {
     const existing = grn?.items.find(g => g.jobOrderItemId === i.id)
-    const balance = i.orderedQuantity - i.receivedQuantity
+    const isFabric = !!i.fabricId
+    const balance = isFabric ? i.pendingQuantity : i.orderedQuantity - i.receivedQuantity
+    // Fabric: rolls still with the party. Editing a draft GRN: its own rolls start ticked, the rest unticked.
+    const rolls: RollState[] = isFabric
+      ? i.rolls.filter(r => r.returnedMeters == null).map(r => {
+          const saved = existing?.rolls.find(x => x.rollId === r.rollId)
+          return {
+            rollId: r.rollId, rollNumber: r.rollNumber, sent: r.sentMeters,
+            returned: String(saved ? saved.returnedMeters : r.sentMeters),
+            checked: grn ? !!saved : true,
+          }
+        })
+      : []
     return {
-      jobOrderItemId: i.id, description: i.description, unit: i.unitOfMeasure,
+      jobOrderItemId: i.id, fabric: isFabric, rolls, description: i.description, unit: i.unitOfMeasure,
       ordered: i.orderedQuantity, previouslyReceived: i.receivedQuantity, balance,
       // New GRN: suggest the open balance. Editing: keep what was saved (blank for lines not in the GRN).
       qty: existing ? String(existing.receivedQuantity) : grn ? '' : balance > 0 ? String(balance) : '',
@@ -44,14 +62,18 @@ const buildLines = (jo: JobOrderDetail, grn?: JobOrderGrnDetail): LineState[] =>
     }
   })
 
-const receivedLines = (lines: LineState[]) => lines.filter(l => num(l.qty) > 0)
+/** Quantity received on a line: the returned metres of the ticked rolls (fabric) or the typed value. */
+const lineQty = (l: LineState): number =>
+  l.fabric ? round2(l.rolls.filter(r => r.checked).reduce((s, r) => s + num(r.returned), 0)) : num(l.qty)
+
+const receivedLines = (lines: LineState[]) => lines.filter(l => lineQty(l) > 0)
 
 /** Bill quantity / price suggested from the received lines. */
 function suggestedBill(lines: LineState[]): { qty: string; price: string } {
   const recv = receivedLines(lines)
-  const qty = recv.reduce((s, l) => s + num(l.qty), 0)
+  const qty = recv.reduce((s, l) => s + lineQty(l), 0)
   if (qty <= 0) return { qty: '', price: '' }
-  const price = round2(sumAmounts(recv) / qty)
+  const price = round2(sumAmounts(recv.map(l => ({ qty: lineQty(l), price: l.price }))) / qty)
   return { qty: String(round2(qty)), price: price ? String(price) : '' }
 }
 
@@ -117,11 +139,16 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
 
   const dirty = baseline.current !== '' && JSON.stringify(form) !== baseline.current
   const recv = receivedLines(form.lines)
-  const totalQty = recv.reduce((s, l) => s + num(l.qty), 0)
-  const totalAmount = sumAmounts(recv)
+  const totalQty = recv.reduce((s, l) => s + lineQty(l), 0)
+  const totalAmount = sumAmounts(recv.map(l => ({ qty: lineQty(l), price: l.price })))
 
   const patchLine = (idx: number, p: Partial<LineState>) =>
     setForm(f => ({ ...f, lines: f.lines.map((l, i) => i === idx ? { ...l, ...p } : l) }))
+  const patchRoll = (idx: number, rollId: string, p: Partial<RollState>) =>
+    setForm(f => ({
+      ...f,
+      lines: f.lines.map((l, i) => i !== idx ? l : { ...l, rolls: l.rolls.map(r => r.rollId === rollId ? { ...r, ...p } : r) }),
+    }))
 
   const requestClose = () => {
     if (saving) return
@@ -134,6 +161,9 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
     if (!form.jobOrderId) { setError('Select a job order'); return }
     if (recv.length === 0) { setError('Enter a received quantity on at least one line'); return }
     if (recv.some(l => num(l.price) < 0)) { setError('Unit price cannot be negative'); return }
+    if (form.lines.some(l => l.fabric && l.rolls.some(r => r.checked && num(r.returned) <= 0))) {
+      setError('Enter the returned metres for every ticked roll'); return
+    }
     if (form.withBill && !form.bill.billNo.trim()) { setBillError('Bill No is required'); return }
     if (form.withBill && !form.bill.billDate) { setBillError('Bill Date is required'); return }
     const body: CreateJobOrderGrnRequest = {
@@ -141,7 +171,10 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
       receivedDate: form.receivedDate,
       vehicleNumber: form.vehicleNumber.trim() || undefined,
       notes: form.notes.trim() || undefined,
-      items: recv.map(l => ({ jobOrderItemId: l.jobOrderItemId, receivedQuantity: num(l.qty), unitPrice: num(l.price) })),
+      items: recv.map(l => l.fabric ? {
+        jobOrderItemId: l.jobOrderItemId, receivedQuantity: lineQty(l), unitPrice: num(l.price),
+        rolls: l.rolls.filter(r => r.checked).map(r => ({ rollId: r.rollId, returnedMeters: num(r.returned) })),
+      } : { jobOrderItemId: l.jobOrderItemId, receivedQuantity: num(l.qty), unitPrice: num(l.price) }),
       bill: form.withBill && billTouched(form.bill) ? billToRequest(form.bill) : undefined,
     }
     setSaving(true)
@@ -191,12 +224,13 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
           <>
             <div style={{ display: 'grid', gridTemplateColumns: '2.4fr .8fr .9fr .9fr 1fr 1fr 1fr', gap: 8, fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 4 }}>
               <span>Description</span><span>Unit</span>
-              <span style={{ textAlign: 'right' }}>Ordered</span><span style={{ textAlign: 'right' }}>Balance</span>
+              <span style={{ textAlign: 'right' }}>Ordered</span><span style={{ textAlign: 'right' }}>Pending</span>
               <span style={{ textAlign: 'right' }}>Receive Now</span><span style={{ textAlign: 'right' }}>Unit Price</span>
               <span style={{ textAlign: 'right' }}>Amount</span>
             </div>
             {form.lines.map((l, idx) => {
-              const over = num(l.qty) > Math.max(l.balance, 0) && num(l.qty) > 0
+              const qty = lineQty(l)
+              const over = !l.fabric && qty > Math.max(l.balance, 0) && qty > 0
               return (
                 <div key={l.jobOrderItemId} style={{ marginBottom: 8 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '2.4fr .8fr .9fr .9fr 1fr 1fr 1fr', gap: 8, alignItems: 'center' }}>
@@ -204,15 +238,52 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
                     <div>{shortUnit(l.unit) || l.unit}</div>
                     <div style={{ textAlign: 'right' }}>{formatQty(l.ordered)}</div>
                     <div style={{ textAlign: 'right', color: l.balance <= 0 ? '#15803d' : undefined }}>{formatQty(l.balance)}</div>
-                    <input type="number" min="0" step="0.001" style={{ textAlign: 'right', ...(over ? { borderColor: '#f59e0b' } : {}) }}
-                      value={l.qty} placeholder="0" onChange={e => patchLine(idx, { qty: e.target.value })} />
+                    {l.fabric ? (
+                      <input readOnly tabIndex={-1} value={formatQty(qty)}
+                        style={{ textAlign: 'right', background: 'var(--bg)', fontWeight: 600, cursor: 'default' }} />
+                    ) : (
+                      <input type="number" min="0" step="0.001" style={{ textAlign: 'right', ...(over ? { borderColor: '#f59e0b' } : {}) }}
+                        value={l.qty} placeholder="0" onChange={e => patchLine(idx, { qty: e.target.value })} />
+                    )}
                     <input type="number" min="0" step="0.01" style={{ textAlign: 'right' }}
                       value={l.price} onChange={e => patchLine(idx, { price: e.target.value })} />
-                    <div style={{ textAlign: 'right', fontWeight: 600 }}>{formatInr(lineAmount(l.qty, l.price))}</div>
+                    <div style={{ textAlign: 'right', fontWeight: 600 }}>{formatInr(lineAmount(qty, l.price))}</div>
                   </div>
+                  {l.fabric && (
+                    <div style={{ margin: '6px 0 2px 12px', padding: '8px 10px', background: '#f8fafc', border: '1px solid var(--border)', borderRadius: 6 }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>
+                        Tick the rolls coming back and enter the metres returned. Each roll goes back into stock with its original roll number.
+                      </div>
+                      {l.rolls.length === 0 && (
+                        <div style={{ fontSize: 12, color: '#15803d' }}>All rolls of this line have already come back.</div>
+                      )}
+                      {l.rolls.map(r => {
+                        const more = r.checked && num(r.returned) > r.sent
+                        return (
+                          <div key={r.rollId} style={{ display: 'grid', gridTemplateColumns: '24px 1.4fr 1fr 1fr', gap: 8, alignItems: 'center', marginBottom: 4 }}>
+                            <input type="checkbox" checked={r.checked} style={{ width: 16, height: 16, margin: 0, padding: 0 }}
+                              onChange={e => patchRoll(idx, r.rollId, { checked: e.target.checked })} />
+                            <span style={{ fontWeight: 600, fontSize: 13 }}>Roll #{r.rollNumber}</span>
+                            <span style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'right' }}>
+                              Sent {formatQty(r.sent)} {shortUnit(l.unit) || l.unit}
+                            </span>
+                            <input type="number" min="0" step="0.001" disabled={!r.checked}
+                              style={{ textAlign: 'right', ...(more ? { borderColor: '#f59e0b' } : {}) }}
+                              value={r.returned} placeholder="Returned"
+                              onChange={e => patchRoll(idx, r.rollId, { returned: e.target.value })} />
+                            {more && (
+                              <div style={{ gridColumn: '2 / -1', fontSize: 11, color: '#b45309' }}>
+                                Returned metres are more than the {formatQty(r.sent)} sent. Check before saving.
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                   {over && (
                     <div style={{ fontSize: 11, color: '#b45309', marginTop: 3 }}>
-                      Receiving {formatQty(num(l.qty) - Math.max(l.balance, 0))} more than the balance.
+                      Receiving {formatQty(qty - Math.max(l.balance, 0))} more than the balance.
                     </div>
                   )}
                 </div>

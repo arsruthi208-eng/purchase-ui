@@ -23,6 +23,14 @@ export interface JobOrderSummary {
   grandTotal: number
 }
 
+export interface JobOrderItemRoll {
+  rollId: string
+  rollNumber: number
+  sentMeters: number
+  /** Null until this roll comes back on a confirmed GRN */
+  returnedMeters?: number | null
+}
+
 export interface JobOrderItem {
   id: string
   lineNo: number
@@ -35,6 +43,12 @@ export interface JobOrderItem {
   receivedQuantity: number
   balanceQuantity: number
   status: string
+  /** Fabric lines: the actual fabric and the rolls sent out */
+  fabricId?: string
+  fabricName?: string
+  rolls: JobOrderItemRoll[]
+  /** Metres still to come back (fabric lines) or the open balance (other lines) */
+  pendingQuantity: number
 }
 
 export interface JobOrderDetail {
@@ -60,8 +74,11 @@ export interface JobOrderDetail {
 export interface JobOrderLineRequest {
   description: string
   unitOfMeasure: string
+  /** Fabric lines: ignored by the server, it is the sum of the picked rolls' metres */
   orderedQuantity: number
   unitPrice: number
+  fabricId?: string
+  rollIds?: string[]
 }
 
 export interface CreateJobOrderRequest {
