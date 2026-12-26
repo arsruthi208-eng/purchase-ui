@@ -373,6 +373,26 @@ export default function Cutting() {
       setError('Each line must have fabric consumed > 0. Select rolls or ensure style has a fabric rate.'); return
     }
 
+    // Selected rolls must physically hold what is being cut (shared rolls counted once)
+    {
+      const byFabric: Record<string, { need: number; rolls: Map<string, number>; name: string }> = {}
+      lines.forEach(l => {
+        if (l.selectedRollIds.length === 0) return
+        const g = (byFabric[l.fabricId] ??= {
+          need: 0, rolls: new Map(), name: fabrics.find(f => f.id === l.fabricId)?.fabricName ?? l.fabricId,
+        })
+        g.need += l.fabricConsumed
+        l.availableRolls.filter(r => l.selectedRollIds.includes(r.id)).forEach(r => g.rolls.set(r.id, r.quantityMeters))
+      })
+      for (const g of Object.values(byFabric)) {
+        const have = [...g.rolls.values()].reduce((s, x) => s + x, 0)
+        if (g.need > have + 0.0005) {
+          setError(`${g.name}: selected rolls hold only ${have.toFixed(2)} but ${g.need.toFixed(2)} is required — select more rolls.`)
+          return
+        }
+      }
+    }
+
     // Check fabric stock balances
     try {
       const balances = await stockApi.listBalances('FABRIC')
