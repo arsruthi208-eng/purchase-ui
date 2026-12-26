@@ -5,6 +5,7 @@ import { SearchableSelect } from './ui/SearchableSelect'
 import { purchasePartiesApi } from '../api/purchaseParties'
 import { schoolOrdersApi, type SchoolOrderDetail } from '../api/schoolOrders'
 import { jobOrdersApi, jobOrderTypesApi, type JobOrderDetail, type CreateJobOrderRequest } from '../api/jobOrders'
+import { fabricsApi } from '../api/fabrics'
 import { useApiList } from '../hooks/useApiData'
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
@@ -19,6 +20,8 @@ interface LineState { description: string; unitOfMeasure: string; qty: string; p
 interface FormState {
   partyId: string
   schoolOrderId: string
+  /** Suiting fabric applied to every line (its name is the line description). */
+  suitingFabricId: string
   jobType: string
   joDate: string
   expectedDeliveryDate: string
@@ -27,14 +30,16 @@ interface FormState {
   lines: LineState[]
 }
 
-const emptyLine = (): LineState => ({ description: '', unitOfMeasure: 'NOS', qty: '', price: '' })
+const emptyLine = (fabricName = ''): LineState => ({ description: fabricName, unitOfMeasure: 'NOS', qty: '', price: '' })
 
-const isBlankLine = (l: LineState) => !l.description.trim() && !l.qty && !l.price
+/** A line the user has not really filled in (a pre-filled fabric name alone does not count). */
+const isBlankLine = (l: LineState, fabricName = '') =>
+  (!l.description.trim() || l.description === fabricName) && !l.qty && !l.price
 
-/** One job line per sales order item: style / gender / standard / size as the description, order quantity as qty. */
-const linesFromSchoolOrder = (so: SchoolOrderDetail): LineState[] =>
+/** One job line per sales order item: the chosen suiting fabric name as the description, order quantity as qty. */
+const linesFromSchoolOrder = (so: SchoolOrderDetail, fabricName: string): LineState[] =>
   so.items.map(i => ({
-    description: [i.styleName, i.gender, i.standard && `Std ${i.standard}`, i.size && `Size ${i.size}`].filter(Boolean).join(' / '),
+    description: fabricName,
     unitOfMeasure: 'PCS',
     qty: String(i.quantity),
     price: '',
@@ -43,6 +48,7 @@ const linesFromSchoolOrder = (so: SchoolOrderDetail): LineState[] =>
 const initialState = (jo?: JobOrderDetail): FormState => jo ? {
   partyId: jo.purchasePartyId,
   schoolOrderId: jo.schoolOrderId ?? '',
+  suitingFabricId: '',
   jobType: jo.jobTypeName,
   joDate: jo.joDate,
   expectedDeliveryDate: jo.expectedDeliveryDate ?? '',
@@ -52,25 +58,26 @@ const initialState = (jo?: JobOrderDetail): FormState => jo ? {
     description: i.description, unitOfMeasure: i.unitOfMeasure, qty: String(i.orderedQuantity), price: String(i.unitPrice),
   })),
 } : {
-  partyId: '', schoolOrderId: '', jobType: '', joDate: today(), expectedDeliveryDate: '', deliveryAddress: DEFAULT_ADDRESS, notes: '',
+  partyId: '', schoolOrderId: '', suitingFabricId: '', jobType: '', joDate: today(), expectedDeliveryDate: '', deliveryAddress: DEFAULT_ADDRESS, notes: '',
   lines: [emptyLine()],
 }
 
-interface Errors { party?: string; jobType?: string; lines: { description?: string; qty?: string; price?: string }[] }
+interface Errors { party?: string; jobType?: string; fabric?: string; lines: { description?: string; qty?: string; price?: string }[] }
 
 function validate(f: FormState): Errors {
   return {
     party: f.partyId ? undefined : 'Select a purchase party',
     jobType: f.jobType.trim() ? undefined : 'Select or enter a job type',
+    fabric: f.lines.some(l => !l.description.trim()) ? 'Select a suiting fabric' : undefined,
     lines: f.lines.map(l => ({
-      description: l.description.trim() ? undefined : 'Description is required',
+      description: l.description.trim() ? undefined : 'Select a suiting fabric',
       qty: num(l.qty) > 0 ? undefined : 'Quantity must be above 0',
       price: l.price !== '' && num(l.price) < 0 ? 'Price cannot be negative' : undefined,
     })),
   }
 }
 
-const hasErrors = (e: Errors) => !!e.party || !!e.jobType || e.lines.some(l => l.description || l.qty || l.price)
+const hasErrors = (e: Errors) => !!e.party || !!e.jobType || !!e.fabric || e.lines.some(l => l.description || l.qty || l.price)
 
 const hint = (msg?: string) => msg ? <div style={{ color: '#b91c1c', fontSize: 11, marginTop: 3 }}>{msg}</div> : null
 
@@ -83,6 +90,8 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
   const { data: parties } = useApiList(() => purchasePartiesApi.list())
   const { data: types } = useApiList(() => jobOrderTypesApi.list())
   const { data: schoolOrders } = useApiList(() => schoolOrdersApi.list())
+  const { data: suitingAll } = useApiList(() => fabricsApi.list('SUITING'))
+  const suiting = useMemo(() => suitingAll.filter(f => f.fabricType?.toUpperCase() === 'SUITING'), [suitingAll])
   const { dialog, showConfirm } = useAlertDialog()
   const [form, setForm] = useState<FormState>(() => initialState(initial))
   const baseline = useRef(JSON.stringify(initialState(initial)))
@@ -104,12 +113,31 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
     }
   }, [form.lines.length])
 
+  const fabricName = suiting.find(f => f.id === form.suitingFabricId)?.fabricName ?? ''
+
+  // Editing a draft: pre-select the suiting fabric when every saved line already carries its name.
+  // The baseline is updated too, so this does not count as an unsaved change.
+  useEffect(() => {
+    if (!initial || form.suitingFabricId || suiting.length === 0) return
+    const names = new Set(form.lines.map(l => l.description.trim().toLowerCase()))
+    if (names.size !== 1) return
+    const match = suiting.find(f => f.fabricName.trim().toLowerCase() === [...names][0])
+    if (!match) return
+    baseline.current = JSON.stringify({ ...JSON.parse(baseline.current), suitingFabricId: match.id })
+    setForm(f => ({ ...f, suitingFabricId: match.id }))
+  }, [suiting]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const patch = (p: Partial<FormState>) => setForm(f => ({ ...f, ...p }))
   const patchLine = (idx: number, p: Partial<LineState>) =>
     setForm(f => ({ ...f, lines: f.lines.map((l, i) => i === idx ? { ...l, ...p } : l) }))
+  /** Pick (or clear) the suiting fabric: its name becomes the description of every line. */
+  const selectFabric = (id: string) => {
+    const name = suiting.find(f => f.id === id)?.fabricName ?? ''
+    setForm(f => ({ ...f, suitingFabricId: id, lines: f.lines.map(l => ({ ...l, description: name })) }))
+  }
   const addLine = () => {
     focusLine.current = form.lines.length
-    setForm(f => ({ ...f, lines: [...f.lines, emptyLine()] }))
+    setForm(f => ({ ...f, lines: [...f.lines, emptyLine(fabricName)] }))
   }
   const removeLine = (idx: number) => setForm(f => ({ ...f, lines: f.lines.filter((_, i) => i !== idx) }))
 
@@ -120,10 +148,10 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
     setServerError('')
     try {
       const so = await schoolOrdersApi.getById(id)
-      const lines = linesFromSchoolOrder(so)
+      const lines = linesFromSchoolOrder(so, fabricName)
       if (lines.length === 0) { setServerError(`Sales order ${so.orderNumber} has no items.`); return }
       const apply = () => setForm(f => ({ ...f, schoolOrderId: id, lines }))
-      if (form.lines.every(isBlankLine)) apply()
+      if (form.lines.every(l => isBlankLine(l, fabricName))) apply()
       else showConfirm(
         'Replace job lines?',
         `Load ${lines.length} line${lines.length !== 1 ? 's' : ''} from ${so.orderNumber}? The lines you have entered so far will be replaced. You can still edit quantities afterwards.`,
@@ -195,7 +223,7 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
             />
             {hint(show.jobType)}
           </div>
-          <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+          <div className="form-group">
             <label>
               Sales Order (optional)
               {form.schoolOrderId && (
@@ -211,6 +239,26 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
             {form.schoolOrderId && (
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
                 Lines were loaded from this sales order. Quantities and prices are still editable.
+              </div>
+            )}
+          </div>
+          <div className="form-group">
+            <label>
+              Suiting Fabric *
+              {form.suitingFabricId && (
+                <button type="button" className="btn btn-sm btn-secondary" style={{ marginLeft: 10, padding: '0 8px', fontSize: 11 }}
+                  onClick={() => selectFabric('')}>Clear</button>
+              )}
+            </label>
+            <SearchableSelect
+              value={form.suitingFabricId} onChange={selectFabric}
+              placeholder="Select suiting fabric…"
+              options={suiting.map(f => ({ value: f.id, label: `${f.fabricCode} — ${f.fabricName}` }))}
+            />
+            {hint(show.fabric)}
+            {form.suitingFabricId && (
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
+                This fabric name is used on every job line.
               </div>
             )}
           </div>
@@ -234,7 +282,7 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
 
         <div style={{ fontSize: 13, fontWeight: 700, margin: '4px 0 8px' }}>Job Lines</div>
         <div style={{ display: 'grid', gridTemplateColumns: '2.6fr 1.2fr 1fr 1fr 1fr 32px', gap: 8, fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 4 }}>
-          <span>Description</span><span>Unit</span><span style={{ textAlign: 'right' }}>Qty</span>
+          <span>Fabric Name</span><span>Unit</span><span style={{ textAlign: 'right' }}>Qty</span>
           <span style={{ textAlign: 'right' }}>Unit Price</span><span style={{ textAlign: 'right' }}>Amount</span><span />
         </div>
         {form.lines.map((line, idx) => (
@@ -242,10 +290,11 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
             <div style={{ display: 'grid', gridTemplateColumns: '2.6fr 1.2fr 1fr 1fr 1fr 32px', gap: 8, alignItems: 'start' }}>
               <div>
                 <input
-                  ref={el => { lineRefs.current[idx] = el }} value={line.description} placeholder="e.g. Logo embroidery on shirt pocket"
-                  onChange={e => patchLine(idx, { description: e.target.value })}
+                  value={line.description} readOnly tabIndex={-1}
+                  placeholder="Select a suiting fabric above"
+                  style={{ background: 'var(--bg)', fontWeight: 600, cursor: 'default' }}
                 />
-                {hint(show.lines[idx]?.description)}
+                {submitted && !line.description.trim() && <div style={{ color: '#b91c1c', fontSize: 11, marginTop: 3 }}>Select a suiting fabric</div>}
               </div>
               <PresetOrCustomSelect
                 value={line.unitOfMeasure} onChange={v => patchLine(idx, { unitOfMeasure: v })}
@@ -253,6 +302,7 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
               />
               <div>
                 <input type="number" min="0" step="0.001" placeholder="0" style={{ textAlign: 'right' }}
+                  ref={el => { lineRefs.current[idx] = el }}
                   value={line.qty} onChange={e => patchLine(idx, { qty: e.target.value })} />
                 {hint(show.lines[idx]?.qty)}
               </div>
