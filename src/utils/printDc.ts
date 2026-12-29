@@ -12,7 +12,7 @@ import { shortUnit, sharedUnitSuffix } from './units'
 import { downloadAsImage } from './downloadAsImage'
 
 /** Documents with more table rows than this switch to the compact print layout */
-const DENSE_ROWS = 22
+const DENSE_ROWS = 40
 
 const COMPANY_TAGLINE = 'Manufacturer of SCHOOL, COLLEGE, SPORTS &amp; INDUSTRIAL UNIFORMS.'
 const COMPANY_ADDRESS = '3/190, Mettupalayam road, Negamam, Sathyamangalam'
@@ -77,43 +77,43 @@ function buildHtml(opts: {
 <meta charset="UTF-8">
 <title>${title}</title>
 <style>
-  @page { size: A4 portrait; margin: 12mm 10mm; }
+  @page { size: A5 portrait; margin: 7mm 6mm; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #111; background: #fff; padding: 10mm 12mm; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 13px; color: #111; background: #fff; padding: 7mm 6mm; }
   @media print { body { padding: 0; } }
 
   /* ── header ── */
-  .hdr { text-align: center; padding-bottom: 8px; border-bottom: 2px solid #1b7a3d; margin-bottom: 10px; }
-  .logo { height: 72px; width: auto; }
-  .tagline { font-size: 10px; font-weight: 700; color: #1b5e20; margin-top: 3px; }
-  .address { font-size: 10px; color: #444; margin-top: 2px; }
+  .hdr { text-align: center; padding-bottom: 6px; border-bottom: 2px solid #1b7a3d; margin-bottom: 10px; }
+  .logo { height: 60px; width: auto; }
+  .tagline { font-size: 11.5px; font-weight: 700; color: #1b5e20; margin-top: 3px; }
+  .address { font-size: 11.5px; color: #444; margin-top: 2px; }
 
   /* ── DC type banner ── */
   .dc-banner {
     display: flex; justify-content: space-between; align-items: center;
-    background: #1b7a3d; color: #fff; padding: 6px 12px;
-    border-radius: 4px; margin-bottom: 10px;
+    background: #1b7a3d; color: #fff; padding: 6px 10px;
+    border-radius: 4px; margin-bottom: 8px;
   }
-  .dc-type { font-size: 13px; font-weight: 800; letter-spacing: 0.08em; }
-  .dc-number { font-size: 16px; font-weight: 800; font-family: monospace; letter-spacing: 0.05em; }
+  .dc-type { font-size: 15px; font-weight: 800; letter-spacing: 0.08em; }
+  .dc-number { font-size: 18px; font-weight: 800; font-family: monospace; letter-spacing: 0.05em; }
 
   /* ── summary grid ── */
-  .summary { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px 24px; padding: 10px 0; border-bottom: 1px solid #ddd; margin-bottom: 10px; }
-  .field-lbl { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #666; margin-bottom: 2px; }
-  .field-val { font-size: 12px; font-weight: 600; color: #111; }
+  .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid #ddd; margin-bottom: 10px; }
+  .field-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #666; margin-bottom: 2px; }
+  .field-val { font-size: 14px; font-weight: 600; color: #111; }
 
   /* ── stats strip ── */
   .stats { display: flex; gap: 0; border: 1px solid #ddd; border-radius: 4px; overflow: hidden; margin-bottom: 12px; }
-  .stat { flex: 1; text-align: center; padding: 8px 4px; border-right: 1px solid #ddd; }
+  .stat { flex: 1; text-align: center; padding: 6px 4px; border-right: 1px solid #ddd; }
   .stat:last-child { border-right: none; }
-  .stat-lbl { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #666; margin-bottom: 3px; }
-  .stat-val { font-size: 16px; font-weight: 800; color: #1b5e20; }
+  .stat-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #666; margin-bottom: 3px; }
+  .stat-val { font-size: 19px; font-weight: 800; color: #1b5e20; }
 
   /* ── table ── */
-  .section-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #1b5e20; margin: 12px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #1b7a3d; }
-  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-  th { background: #2d6a4f; color: #fff; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 8px; text-align: left; border: 1px solid #1b5235; }
-  td { padding: 6px 8px; border: 1px solid #ddd; vertical-align: middle; }
+  .section-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #1b5e20; margin: 12px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #1b7a3d; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #2d6a4f; color: #fff; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; padding: 5px 5px; text-align: left; border: 1px solid #1b5235; }
+  td { padding: 5px 5px; border: 1px solid #ddd; vertical-align: middle; }
   tbody tr:nth-child(even) { background: #f7f9f7; }
   .num { text-align: right; }
   .ctr { text-align: center; }
@@ -128,24 +128,24 @@ function buildHtml(opts: {
   .footer { break-inside: avoid; page-break-inside: avoid; }
 
   /* ── dense layout for long documents (> DENSE_ROWS rows) ── */
-  body.dense { font-size: 11px; }
-  body.dense .logo { height: 48px; }
+  body.dense { font-size: 12px; }
+  body.dense .logo { height: 46px; }
   body.dense .hdr { padding-bottom: 4px; margin-bottom: 6px; }
   body.dense .summary { padding: 6px 0; gap: 6px 20px; margin-bottom: 6px; }
   body.dense .stats { margin-bottom: 6px; }
   body.dense .stat { padding: 4px; }
-  body.dense .stat-val { font-size: 14px; }
-  body.dense table { font-size: 10.5px; }
-  body.dense th, body.dense td { padding: 3px 6px; }
+  body.dense .stat-val { font-size: 16px; }
+  body.dense table { font-size: 12px; }
+  body.dense th, body.dense td { padding: 3px 4px; }
   body.dense .footer { margin-top: 28px; }
   body.dense .sign-space { height: 36px; }
 
   /* ── footer ── */
-  .footer { margin-top: 56px; display: flex; justify-content: flex-end; }
-  .sign-block { text-align: center; border: 1px solid #94a3b8; border-radius: 6px; padding: 10px 28px 8px; min-width: 210px; }
-  .sign-title { font-size: 11px; font-weight: 700; color: #1b5e20; margin-bottom: 4px; }
-  .sign-space { height: 52px; }
-  .sign-line { border-top: 1px solid #333; padding-top: 4px; font-size: 10px; color: #555; }
+  .footer { margin-top: 40px; display: flex; justify-content: flex-end; }
+  .sign-block { text-align: center; border: 1px solid #94a3b8; border-radius: 6px; padding: 8px 24px 6px; min-width: 190px; }
+  .sign-title { font-size: 12.5px; font-weight: 700; color: #1b5e20; margin-bottom: 4px; }
+  .sign-space { height: 44px; }
+  .sign-line { border-top: 1px solid #333; padding-top: 4px; font-size: 11.5px; color: #555; }
 
   @media print {
     body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -191,7 +191,7 @@ function buildHtml(opts: {
 function openPrint(html: string): void {
   const blob = new Blob([html], { type: 'text/html' })
   const url  = URL.createObjectURL(blob)
-  const w = window.open(url, '_blank', 'width=794,height=1123')
+  const w = window.open(url, '_blank', 'width=620,height=880')
   if (!w) {
     const a = document.createElement('a')
     a.href = url; a.target = '_blank'; a.click()
@@ -435,7 +435,7 @@ async function buildAccessoryDcHtml(doc: AccessoryDc): Promise<string> {
   const totalSuffix = sharedUnitSuffix(doc.items.map(i => i.unitOfMeasure))
 
   const bodyHtml = `
-    <style>.acc-dc tbody td { font-size: 13.5px; } body.dense .acc-dc tbody td { font-size: 12.5px; } .summary .field-lbl { font-size: 11px; } .summary .field-val { font-size: 14px; }</style>
+    <style>.acc-dc tbody td { font-size: 14px; } body.dense .acc-dc tbody td { font-size: 13px; }</style>
     <div class="acc-dc">${orderLinesHtml}
     <div class="section-title"${orderLinesHtml ? ' style="margin-top:14px"' : ''}>Accessory Lines</div>
     <table>
@@ -780,7 +780,7 @@ async function buildStageGrnHtml(doc: StageGrn): Promise<string> {
         <th class="num">Received</th><th class="num">Rejected</th><th>Notes</th>
       </tr></thead>
       <tbody>${receiptRows}</tbody>
-    </table>` : '<div style="font-size:11px;color:#666">No receipts recorded yet.</div>'}`
+    </table>` : '<div style="font-size:12.5px;color:#666">No receipts recorded yet.</div>'}`
 
   return buildHtml({
     title: `${doc.grnNumber} GRN`, dcType: 'STAGE GRN', dcNumber: doc.grnNumber, logoDataUrl: logo,
