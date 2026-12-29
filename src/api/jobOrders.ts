@@ -4,6 +4,8 @@ export interface JobOrderType {
   id: string
   name: string
   builtin: boolean
+  /** Fusing-style job: the fabrics sent come back as a new fabric, received as free metres on the GRN */
+  producesFabric?: boolean
 }
 
 export interface JobOrderSummary {
@@ -69,6 +71,8 @@ export interface JobOrderDetail {
   items: JobOrderItem[]
   totalQuantity: number
   grandTotal: number
+  /** Fusing-style job order (see JobOrderType.producesFabric) */
+  producesFabric?: boolean
 }
 
 export interface JobOrderLineRequest {

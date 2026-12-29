@@ -111,7 +111,7 @@ export default function JobOrderGrnDetail() {
         <StatsStrip>
           <DocStat label="Lines" value={grn.items.length.toString()} />
           <StatDivider />
-          <DocStat label="Total Received" value={formatQty(grn.totalQuantity)} />
+          <DocStat label={grn.producesFabric ? 'Total Metres' : 'Total Received'} value={formatQty(grn.totalQuantity)} />
           <StatDivider />
           <DocStat label="Grand Total" value={m(grn.totalAmount)} />
         </StatsStrip>
@@ -143,7 +143,45 @@ export default function JobOrderGrnDetail() {
         )}
       </div>
 
-      <div className="card">
+      {grn.producesFabric && (
+        <div className="card">
+          <div className="card-header"><h2>Fabric Received (Fused)</h2></div>
+          <table>
+            <thead>
+              <tr>
+                <th>Fabric</th><th>Metres entries</th>
+                <th style={{ textAlign: 'right' }}>Total Metres</th><th style={{ textAlign: 'right' }}>Job Rate</th>
+                <th style={{ textAlign: 'right' }}>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style={{ fontWeight: 600 }}>{grn.outputFabricCode} — {grn.outputFabricName}</td>
+                <td>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
+                    {(grn.outputMeters ?? []).map((mt, i) => (
+                      <span key={i} style={{ padding: '2px 8px', borderRadius: 6, border: '1px solid var(--border)', background: '#f8fafc', color: 'var(--text-muted)' }}>
+                        {formatQty(mt)} m
+                      </span>
+                    ))}
+                  </div>
+                </td>
+                <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatQty(grn.totalQuantity)}</td>
+                <td style={{ textAlign: 'right' }}>{m(grn.outputRate ?? 0)}</td>
+                <td style={{ textAlign: 'right', fontWeight: 600 }}>{m(grn.totalAmount)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div style={{ padding: '10px 20px', fontSize: 12, color: 'var(--text-muted)' }}>
+            {grn.status === 'CONFIRMED'
+              ? 'Added to stock as new rolls of this fabric.'
+              : 'Will be added to stock as new rolls of this fabric when the GRN is confirmed.'}
+            {grn.jobComplete && ' Confirming also consumes the fabrics that were sent and completes the job order.'}
+          </div>
+        </div>
+      )}
+
+      {!grn.producesFabric && <div className="card">
         <div className="card-header"><h2>Received Lines</h2></div>
         <table>
           <thead>
@@ -196,7 +234,7 @@ export default function JobOrderGrnDetail() {
             </tr>
           </tfoot>
         </table>
-      </div>
+      </div>}
     </div>
   )
 }

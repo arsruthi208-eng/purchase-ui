@@ -28,7 +28,9 @@ export function useJobOrderGrnConfirm({ showConfirm, showError, onDone }: Deps) 
     )
     showConfirm(
       'Confirm Job Order GRN',
-      `Confirm ${grn.grnNumber} against ${grn.joNumber}? This updates the job order's received quantities and cannot be undone. Stock is not affected.`,
+      grn.producesFabric
+        ? `Confirm ${grn.grnNumber} against ${grn.joNumber}? ${formatQty(grn.totalQuantity)} m of ${grn.outputFabricCode ?? ''} ${grn.outputFabricName ?? ''} will be added to stock as new rolls.${grn.jobComplete ? ' The fabrics sent will be consumed and the job order marked as received.' : ''} This cannot be undone.`
+        : `Confirm ${grn.grnNumber} against ${grn.joNumber}? This updates the job order's received quantities and cannot be undone. Fabric lines go back into stock with the metres returned; other lines do not affect stock.`,
       async () => {
         setBusyId(grn.id)
         try { await jobOrderGrnsApi.confirm(grn.id); onDone() }

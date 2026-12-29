@@ -188,7 +188,19 @@ export function exportGrnList(list: GrnDetail[], fileName = grnListFileName('GRN
 const JO_ITEM_HEAD = ['GRN No', 'Received Date', 'Job Order', 'Job Type', 'Purchase Party', 'Description', 'UOM', 'Ordered', 'Previously Received', 'Balance', 'Received', 'Over Received', 'Rate', 'Amount', 'Notes']
 const JO_ITEM_WIDTHS = [16, 13, 16, 18, 26, 30, 8, 11, 12, 11, 11, 10, 11, 14, 26]
 
+/** Fusing GRN: a single row for the new fabric received (metres entries listed in the notes). */
+function fusedRow(g: JobOrderGrnDetail): Cell[] {
+  const entries = (g.outputMeters ?? []).join(' + ')
+  return [
+    str(g.grnNumber), str(g.receivedDate), str(g.joNumber), str(g.jobTypeName), str(g.purchasePartyName),
+    str(`Fused fabric: ${g.outputFabricCode ?? ''} ${g.outputFabricName ?? ''}`.trim()), str('METER'),
+    num(0), num(0), num(0), num(g.totalQuantity), str('No'), num(g.outputRate ?? 0), num(g.totalAmount),
+    str(entries ? `Metres: ${entries}${g.jobComplete ? ' (job complete)' : ''}` : (g.notes ?? '')),
+  ]
+}
+
 function joRows(g: JobOrderGrnDetail): Cell[][] {
+  if (g.producesFabric) return [fusedRow(g)]
   return g.items.map(i => [
     str(g.grnNumber), str(g.receivedDate), str(g.joNumber), str(g.jobTypeName), str(g.purchasePartyName),
     str(i.description), str(i.unitOfMeasure), num(i.orderedQuantity), num(i.previouslyReceived), num(i.balanceQuantity),
@@ -197,13 +209,13 @@ function joRows(g: JobOrderGrnDetail): Cell[][] {
 }
 
 function joTotal(list: JobOrderGrnDetail[]): Cell {
-  return num(list.reduce((s, g) => s + g.items.reduce((a, i) => a + Number(i.amount), 0), 0), TOTAL_STYLE)
+  return num(list.reduce((s, g) => s + (g.producesFabric ? Number(g.totalAmount) : g.items.reduce((a, i) => a + Number(i.amount), 0)), 0), TOTAL_STYLE)
 }
 
 function joTotalRow(list: JobOrderGrnDetail[]): Cell[] {
   const r: Cell[] = Array.from({ length: JO_ITEM_HEAD.length }, () => str('', TOTAL_STYLE))
   r[0] = str('TOTAL', TOTAL_STYLE)
-  r[10] = num(list.reduce((s, g) => s + g.items.reduce((a, i) => a + Number(i.receivedQuantity), 0), 0), TOTAL_STYLE)
+  r[10] = num(list.reduce((s, g) => s + (g.producesFabric ? Number(g.totalQuantity) : g.items.reduce((a, i) => a + Number(i.receivedQuantity), 0)), 0), TOTAL_STYLE)
   r[13] = joTotal(list)
   return r
 }
@@ -228,12 +240,12 @@ export function exportJobOrderGrnList(list: JobOrderGrnDetail[], fileName = grnL
   const listHead = ['GRN No', 'Received Date', 'Job Order', 'Job Type', 'Purchase Party', 'Status', 'Items', 'Total Qty', 'Total Amount', 'Bill No', 'Bill Date']
   const rows: Cell[][] = list.map(g => [
     str(g.grnNumber), str(g.receivedDate), str(g.joNumber), str(g.jobTypeName), str(g.purchasePartyName), str(g.status),
-    int(g.items.length), num(g.totalQuantity), num(g.totalAmount),
+    int(g.producesFabric ? (g.outputMeters?.length ?? 0) : g.items.length), num(g.totalQuantity), num(g.totalAmount),
     str(g.bill?.billNo ?? ''), str(g.bill?.billDate ?? ''),
   ])
   const t: Cell[] = Array.from({ length: listHead.length }, () => str('', TOTAL_STYLE))
   t[0] = str('TOTAL', TOTAL_STYLE)
-  t[6] = int(list.reduce((s, g) => s + g.items.length, 0), TOTAL_STYLE)
+  t[6] = int(list.reduce((s, g) => s + (g.producesFabric ? (g.outputMeters?.length ?? 0) : g.items.length), 0), TOTAL_STYLE)
   t[7] = num(list.reduce((s, g) => s + Number(g.totalQuantity), 0), TOTAL_STYLE)
   t[8] = num(list.reduce((s, g) => s + Number(g.totalAmount), 0), TOTAL_STYLE)
   save([

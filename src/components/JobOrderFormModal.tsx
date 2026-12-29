@@ -81,7 +81,7 @@ function validate(f: FormState): Errors {
     party: f.partyId ? undefined : 'Select a purchase party',
     jobType: f.jobType.trim() ? undefined : 'Select or enter a job type',
     lines: f.lines.map(l => ({
-      fabric: !l.legacy && !l.fabricId ? 'Select a suiting fabric' : undefined,
+      fabric: !l.legacy && !l.fabricId ? 'Select a fabric' : undefined,
       rolls: !l.legacy && l.fabricId && l.rollIds.length === 0 ? 'Pick at least one roll' : undefined,
       description: l.legacy && !l.description.trim() ? 'Enter a description' : undefined,
       qty: l.legacy && num(l.qty) <= 0 ? 'Quantity must be above 0' : undefined,
@@ -104,9 +104,14 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
   const { data: parties } = useApiList(() => purchasePartiesApi.list())
   const { data: types } = useApiList(() => jobOrderTypesApi.list())
   const { data: schoolOrders } = useApiList(() => schoolOrdersApi.list())
-  const { data: suitingAll } = useApiList(() => fabricsApi.list('SUITING'))
-  const suiting = useMemo(() => suitingAll.filter(f => f.fabricType?.toUpperCase() === 'SUITING'), [suitingAll])
+  const { data: allFabrics } = useApiList(() => fabricsApi.list())
+  const suiting = useMemo(() => allFabrics.filter(f => f.fabricType?.toUpperCase() === 'SUITING'), [allFabrics])
   const [form, setForm] = useState<FormState>(() => initialState(initial))
+  /** Fusing-style job types: every line is its own fabric (e.g. suiting + foam), any fabric type. */
+  const fusing = useMemo(
+    () => types.find(t => t.name.toLowerCase() === form.jobType.trim().toLowerCase())?.producesFabric ?? !!initial?.producesFabric,
+    [types, form.jobType, initial],
+  )
   const baseline = useRef(JSON.stringify(initialState(initial)))
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -128,14 +133,14 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
 
   // Fabric options: the suiting list plus any fabric an edited line already uses.
   const fabricOptions = useMemo(() => {
-    const opts = suiting.map(f => ({ id: f.id, name: f.fabricName, code: f.fabricCode, unit: f.unitOfMeasure }))
+    const opts = (fusing ? allFabrics : suiting).map(f => ({ id: f.id, name: f.fabricName, code: f.fabricCode, unit: f.unitOfMeasure }))
     ;(initial?.items ?? []).forEach(i => {
       if (i.fabricId && !opts.some(o => o.id === i.fabricId)) {
         opts.push({ id: i.fabricId, name: i.fabricName ?? i.description, code: '', unit: i.unitOfMeasure })
       }
     })
     return opts
-  }, [suiting, initial])
+  }, [suiting, allFabrics, fusing, initial])
   const fabricOf = (id: string) => fabricOptions.find(f => f.id === id)
 
   const usedFabricKey = [...new Set(form.lines.map(l => l.fabricId).filter(Boolean))].sort().join(',')
@@ -175,7 +180,16 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
       lines: f.lines.map(l => l.legacy || l.fabricId === id ? l : { ...l, fabricId: id, rollIds: [], unitOfMeasure: fabricOf(id)?.unit ?? 'METER' }),
     }))
 
-  const addLine = () => setForm(f => ({ ...f, lines: [...f.lines, emptyLine(f.suitingFabricId)] }))
+  const addLine = () => setForm(f => ({ ...f, lines: [...f.lines, emptyLine(fusing ? '' : f.suitingFabricId)] }))
+
+  /** Choosing a fusing job type: at least two lines are expected (e.g. suiting + foam). */
+  const setJobType = (jobType: string) => {
+    const producesFabric = types.find(t => t.name.toLowerCase() === jobType.trim().toLowerCase())?.producesFabric
+    setForm(f => ({
+      ...f, jobType,
+      lines: producesFabric && f.lines.length < 2 ? [...f.lines, emptyLine()] : f.lines,
+    }))
+  }
   const removeLine = (idx: number) => setForm(f => ({ ...f, lines: f.lines.filter((_, i) => i !== idx) }))
 
   const toggleRoll = (idx: number, rollId: string) =>
@@ -245,7 +259,7 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
           <div className="form-group">
             <label>Job Type *</label>
             <PresetOrCustomSelect
-              value={form.jobType} onChange={v => patch({ jobType: v })} placeholder="Select job type…"
+              value={form.jobType} onChange={setJobType} placeholder="Select job type…"
               presets={types.map(t => t.name)} customLabel="Enter custom job type…" customPlaceholder="e.g. Heat Transfer" maxLength={100}
             />
             {hint(show.jobType)}
@@ -267,7 +281,7 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
               Only linked for reference. Fabric lines come from the rolls you pick below.
             </div>
           </div>
-          <div className="form-group">
+          {!fusing && <div className="form-group">
             <label>
               Suiting Fabric *
               {form.suitingFabricId && (
@@ -283,7 +297,16 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
               Applied to every fabric line. Changing it clears the rolls picked on those lines.
             </div>
-          </div>
+          </div>}
+          {fusing && (
+            <div className="form-group">
+              <label>Fabrics to fuse</label>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
+                Add one line per fabric sent (for example the suiting and the foam). The fused fabric that comes back is
+                chosen on the Job Order GRN.
+              </div>
+            </div>
+          )}
           <div className="form-group">
             <label>Job Order Date</label>
             <input type="date" value={form.joDate} onChange={e => patch({ joDate: e.target.value })} />
@@ -319,7 +342,7 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
                     <input value={line.description} onChange={e => patchLine(idx, { description: e.target.value })} placeholder="Description" />
                   ) : (
                     <SearchableSelect
-                      value={line.fabricId} onChange={v => setLineFabric(idx, v)} placeholder="Select suiting fabric…"
+                      value={line.fabricId} onChange={v => setLineFabric(idx, v)} placeholder={fusing ? 'Select fabric…' : 'Select suiting fabric…'}
                       options={fabricOptions.map(f => ({ value: f.id, label: f.code ? `${f.code} — ${f.name}` : f.name }))}
                     />
                   )}

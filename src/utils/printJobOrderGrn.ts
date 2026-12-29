@@ -7,6 +7,37 @@ import { shortUnit } from './units'
 
 const fmtN = (n: number) => Number(n).toLocaleString('en-IN')
 
+/** Fusing GRN: the new fabric received as free metres (no roll numbers). */
+function buildFusedItemsHtml(grn: JobOrderGrnDetail): string {
+  const entries = (grn.outputMeters ?? []).map(m => fmtN(m)).join(' + ')
+  const rate = grn.outputRate ?? 0
+  return `
+  <table class="items-tbl">
+    <thead>
+      <tr>
+        <th>Fabric Received</th>
+        <th style="width:90px;text-align:right">Metres</th>
+        <th style="width:100px;text-align:right">Job Rate (₹/m)</th>
+        <th style="width:110px;text-align:right">Amount (₹)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="item-row">
+        <td>${esc(`${grn.outputFabricCode ?? ''} ${grn.outputFabricName ?? ''}`.trim())}<br/><span style="font-size:11px">Metres: ${esc(entries)}</span></td>
+        <td style="text-align:right">${fmtN(grn.totalQuantity)}</td>
+        <td style="text-align:right">${inr(rate)}</td>
+        <td style="text-align:right">${inr(grn.totalAmount)}</td>
+      </tr>
+    </tbody>
+    <tfoot>
+      <tr class="grand-row">
+        <td colspan="3" style="text-align:right">Grand Total</td>
+        <td style="text-align:right">${inr(grn.totalAmount)}</td>
+      </tr>
+    </tfoot>
+  </table>`
+}
+
 function buildJobOrderGrnHtml(grn: JobOrderGrnDetail, logoDataUrl: string): string {
   const rows = grn.items.map((item, idx) => `
     <tr class="item-row">
@@ -43,7 +74,7 @@ function buildJobOrderGrnHtml(grn: JobOrderGrnDetail, logoDataUrl: string): stri
     </div>
   </div>
 
-  <table class="items-tbl">
+  ${grn.producesFabric ? buildFusedItemsHtml(grn) : `<table class="items-tbl">
     <thead>
       <tr>
         <th style="width:44px">Sr. No.</th>
@@ -69,7 +100,7 @@ function buildJobOrderGrnHtml(grn: JobOrderGrnDetail, logoDataUrl: string): stri
         <td style="text-align:right">${inr(grn.totalAmount)}</td>
       </tr>
     </tfoot>
-  </table>
+  </table>`}
 
   ${billHtml}
   <table class="info-tbl">

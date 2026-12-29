@@ -158,7 +158,7 @@ export default function JobOrderDetail() {
                               background: back ? '#dcfce7' : '#f8fafc', color: back ? '#15803d' : 'var(--text-muted)',
                             }}>
                               Roll #{r.rollNumber}: sent {formatQty(r.sentMeters)} m
-                              {back ? ` · returned ${formatQty(r.returnedMeters as number)} m` : jo.status === 'DRAFT' ? ' · locked' : ' · with party'}
+                              {back ? (jo.producesFabric ? ' · consumed' : ` · returned ${formatQty(r.returnedMeters as number)} m`) : jo.status === 'DRAFT' ? ' · locked' : ' · with party'}
                             </span>
                           )
                         })}

@@ -75,6 +75,14 @@ export interface JobOrderGrnDetail {
   totalQuantity: number
   totalAmount: number
   bill?: JobOrderGrnBill
+  /** Fusing job orders: the new fabric received (free metres, no roll numbers) */
+  producesFabric?: boolean
+  outputFabricId?: string
+  outputFabricCode?: string
+  outputFabricName?: string
+  outputMeters?: number[]
+  outputRate?: number
+  jobComplete?: boolean
 }
 
 export interface JobOrderGrnItemRequest {
@@ -86,6 +94,14 @@ export interface JobOrderGrnItemRequest {
   rolls?: { rollId: string; returnedMeters: number }[]
 }
 
+/** A new fused fabric master created while receiving; its code is auto-assigned. */
+export interface NewOutputFabric {
+  fabricName: string
+  fabricType: string
+  composition: number
+  unitOfMeasure: string
+}
+
 export interface CreateJobOrderGrnRequest {
   jobOrderId: string
   receivedDate: string
@@ -93,6 +109,12 @@ export interface CreateJobOrderGrnRequest {
   notes?: string
   items: JobOrderGrnItemRequest[]
   bill?: JobOrderGrnBillRequest
+  /** Fusing job orders: existing fabric received, or a new one to create, plus the metres entries */
+  outputFabricId?: string
+  newOutputFabric?: NewOutputFabric
+  outputMeters?: number[]
+  outputRate?: number
+  jobComplete?: boolean
 }
 
 const BASE = '/api/v1/job-order-grns'

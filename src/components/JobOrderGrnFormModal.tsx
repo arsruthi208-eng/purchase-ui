@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, FormError, today } from './ui'
+import { Plus, Trash2 } from '../icons'
 import { SearchableSelect } from './ui/SearchableSelect'
 import { GrnBillForm, emptyBill, billToRequest, billFromExisting, billTouched, type BillFormState } from './GrnBillForm'
 import { jobOrdersApi, type JobOrderDetail } from '../api/jobOrders'
 import { jobOrderGrnsApi, type JobOrderGrnDetail, type CreateJobOrderGrnRequest } from '../api/jobOrderGrns'
+import { fabricsApi } from '../api/fabrics'
 import { useApiList } from '../hooks/useApiData'
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
@@ -27,12 +29,35 @@ interface LineState {
   price: string
 }
 
+/** Fusing job orders: the new fabric that came back, as free metres (no roll numbers). */
+interface FusedState {
+  /** Existing fabric id, or NEW_FABRIC to create one */
+  fabricId: string
+  newName: string
+  newType: string
+  newComposition: string
+  meters: string[]
+  rate: string
+  jobComplete: boolean
+}
+
+const NEW_FABRIC = '__new__'
+const emptyFused = (): FusedState => ({
+  fabricId: '', newName: '', newType: 'SUITING', newComposition: '1', meters: [''], rate: '', jobComplete: false,
+})
+const fusedFromGrn = (g: JobOrderGrnDetail): FusedState => ({
+  fabricId: g.outputFabricId ?? '', newName: '', newType: 'SUITING', newComposition: '1',
+  meters: g.outputMeters && g.outputMeters.length ? g.outputMeters.map(String) : [''],
+  rate: g.outputRate ? String(g.outputRate) : '', jobComplete: !!g.jobComplete,
+})
+
 interface FormState {
   jobOrderId: string
   receivedDate: string
   vehicleNumber: string
   notes: string
   lines: LineState[]
+  fused: FusedState
   withBill: boolean
   bill: BillFormState
 }
@@ -68,8 +93,14 @@ const lineQty = (l: LineState): number =>
 
 const receivedLines = (lines: LineState[]) => lines.filter(l => lineQty(l) > 0)
 
-/** Bill quantity / price suggested from the received lines. */
-function suggestedBill(lines: LineState[]): { qty: string; price: string } {
+const fusedTotal = (f: FusedState): number => round2(f.meters.reduce((s, m) => s + num(m), 0))
+
+/** Bill quantity / price suggested from the received lines (or the fused metres and job rate). */
+function suggestedBill(lines: LineState[], fused?: FusedState): { qty: string; price: string } {
+  if (fused) {
+    const q = fusedTotal(fused)
+    return q > 0 ? { qty: String(q), price: fused.rate } : { qty: '', price: '' }
+  }
   const recv = receivedLines(lines)
   const qty = recv.reduce((s, l) => s + lineQty(l), 0)
   if (qty <= 0) return { qty: '', price: '' }
@@ -85,6 +116,7 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
   onSaved: (grn: JobOrderGrnDetail) => void
 }) {
   const { data: orders } = useApiList(() => jobOrdersApi.list())
+  const { data: allFabrics } = useApiList(() => fabricsApi.list())
   const { dialog, showConfirm } = useAlertDialog()
   const [jo, setJo] = useState<JobOrderDetail | null>(null)
   const [loadingJo, setLoadingJo] = useState(false)
@@ -94,9 +126,11 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
     vehicleNumber: initial?.vehicleNumber ?? '',
     notes: initial?.notes ?? '',
     lines: [],
+    fused: initial?.producesFabric ? fusedFromGrn(initial) : emptyFused(),
     withBill: !!initial?.bill,
     bill: initial?.bill ? billFromExisting(initial.bill) : emptyBill(today()),
   }))
+  const fusing = !!jo?.producesFabric
   const billEdited = useRef(!!initial?.bill)
   const baseline = useRef('')
   const [submitted, setSubmitted] = useState(false)
@@ -117,7 +151,7 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
     jobOrdersApi.getById(form.jobOrderId).then(detail => {
       if (cancelled) return
       setJo(detail)
-      const lines = buildLines(detail, initial && initial.jobOrderId === detail.id ? initial : undefined)
+      const lines = detail.producesFabric ? [] : buildLines(detail, initial && initial.jobOrderId === detail.id ? initial : undefined)
       setForm(f => {
         const next = { ...f, lines }
         if (!baseline.current) baseline.current = JSON.stringify(next)
@@ -132,15 +166,42 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
   // Keep the bill's qty/price in step with the received lines until the user edits the bill themselves.
   useEffect(() => {
     if (!form.withBill || billEdited.current || !jo) return
-    const s = suggestedBill(form.lines)
+    const s = suggestedBill(form.lines, jo.producesFabric ? form.fused : undefined)
     setForm(f => ({ ...f, bill: { ...f.bill, qty: s.qty, price: s.price, particulars: f.bill.particulars || `${jo.jobTypeName} job work - ${jo.joNumber}` } }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.lines, form.withBill, jo])
+  }, [form.lines, form.fused, form.withBill, jo])
 
   const dirty = baseline.current !== '' && JSON.stringify(form) !== baseline.current
   const recv = receivedLines(form.lines)
-  const totalQty = recv.reduce((s, l) => s + lineQty(l), 0)
-  const totalAmount = sumAmounts(recv.map(l => ({ qty: lineQty(l), price: l.price })))
+  const totalQty = fusing ? fusedTotal(form.fused) : recv.reduce((s, l) => s + lineQty(l), 0)
+  const totalAmount = fusing ? round2(fusedTotal(form.fused) * num(form.fused.rate))
+    : sumAmounts(recv.map(l => ({ qty: lineQty(l), price: l.price })))
+
+  const patchFused = (p: Partial<FusedState>) => setForm(f => ({ ...f, fused: { ...f.fused, ...p } }))
+  const setMeter = (i: number, v: string) =>
+    setForm(f => ({ ...f, fused: { ...f.fused, meters: f.fused.meters.map((m, j) => j === i ? v : m) } }))
+  const addMeter = () => setForm(f => ({ ...f, fused: { ...f.fused, meters: [...f.fused.meters, ''] } }))
+  const removeMeter = (i: number) =>
+    setForm(f => ({ ...f, fused: { ...f.fused, meters: f.fused.meters.length > 1 ? f.fused.meters.filter((_, j) => j !== i) : [''] } }))
+
+  /** Fabrics that were sent cannot come back as the fused fabric. */
+  const sentFabricIds = useMemo(() => new Set((jo?.items ?? []).map(i => i.fabricId).filter(Boolean) as string[]), [jo])
+  const outputOptions = useMemo(() => [
+    { value: NEW_FABRIC, label: '+ New fused fabric…', sublabel: 'Creates a fabric master with an auto-generated code' },
+    ...allFabrics.filter(f => !sentFabricIds.has(f.id)).map(f => ({ value: f.id, label: `${f.fabricCode} — ${f.fabricName}` })),
+  ], [allFabrics, sentFabricIds])
+
+  /** Choosing "new fabric": suggest a name and composition rate from the first fabric sent. */
+  const pickOutputFabric = (v: string) => {
+    if (v !== NEW_FABRIC) { patchFused({ fabricId: v }); return }
+    const base = allFabrics.find(f => f.id === jo?.items.find(i => i.fabricId)?.fabricId)
+    patchFused({
+      fabricId: NEW_FABRIC,
+      newName: form.fused.newName || (base ? `${base.fabricName} - FUSHING` : ''),
+      newType: base?.fabricType ?? form.fused.newType,
+      newComposition: base ? String(base.composition) : form.fused.newComposition,
+    })
+  }
 
   const patchLine = (idx: number, p: Partial<LineState>) =>
     setForm(f => ({ ...f, lines: f.lines.map((l, i) => i === idx ? { ...l, ...p } : l) }))
@@ -159,10 +220,20 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
   const save = async () => {
     setSubmitted(true); setError(''); setBillError('')
     if (!form.jobOrderId) { setError('Select a job order'); return }
-    if (recv.length === 0) { setError('Enter a received quantity on at least one line'); return }
-    if (recv.some(l => num(l.price) < 0)) { setError('Unit price cannot be negative'); return }
-    if (form.lines.some(l => l.fabric && l.rolls.some(r => r.checked && num(r.returned) <= 0))) {
-      setError('Enter the returned metres for every ticked roll'); return
+    const fu = form.fused
+    if (fusing) {
+      if (!fu.fabricId) { setError('Select the fabric received, or create a new one'); return }
+      if (fu.fabricId === NEW_FABRIC && !fu.newName.trim()) { setError('Enter a name for the new fabric'); return }
+      if (fu.fabricId === NEW_FABRIC && num(fu.newComposition) <= 0) { setError('Enter a composition rate above 0 for the new fabric'); return }
+      if (fusedTotal(fu) <= 0) { setError('Enter the metres received'); return }
+      if (fu.meters.some(m => m.trim() !== '' && num(m) <= 0)) { setError('Every metres entry must be above 0'); return }
+      if (num(fu.rate) < 0) { setError('Job rate cannot be negative'); return }
+    } else {
+      if (recv.length === 0) { setError('Enter a received quantity on at least one line'); return }
+      if (recv.some(l => num(l.price) < 0)) { setError('Unit price cannot be negative'); return }
+      if (form.lines.some(l => l.fabric && l.rolls.some(r => r.checked && num(r.returned) <= 0))) {
+        setError('Enter the returned metres for every ticked roll'); return
+      }
     }
     if (form.withBill && !form.bill.billNo.trim()) { setBillError('Bill No is required'); return }
     if (form.withBill && !form.bill.billDate) { setBillError('Bill Date is required'); return }
@@ -171,7 +242,16 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
       receivedDate: form.receivedDate,
       vehicleNumber: form.vehicleNumber.trim() || undefined,
       notes: form.notes.trim() || undefined,
-      items: recv.map(l => l.fabric ? {
+      ...(fusing ? {
+        outputFabricId: fu.fabricId === NEW_FABRIC ? undefined : fu.fabricId,
+        newOutputFabric: fu.fabricId === NEW_FABRIC
+          ? { fabricName: fu.newName.trim(), fabricType: fu.newType.trim() || 'SUITING', composition: num(fu.newComposition), unitOfMeasure: 'METER' }
+          : undefined,
+        outputMeters: fu.meters.filter(m => num(m) > 0).map(m => num(m)),
+        outputRate: num(fu.rate),
+        jobComplete: fu.jobComplete,
+      } : {}),
+      items: fusing ? [] : recv.map(l => l.fabric ? {
         jobOrderItemId: l.jobOrderItemId, receivedQuantity: lineQty(l), unitPrice: num(l.price),
         rolls: l.rolls.filter(r => r.checked).map(r => ({ rollId: r.rollId, returnedMeters: num(r.returned) })),
       } : { jobOrderItemId: l.jobOrderItemId, receivedQuantity: num(l.qty), unitPrice: num(l.price) }),
@@ -220,14 +300,97 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
         )}
 
         {loadingJo && <div className="loading">Loading job order…</div>}
+        {!loadingJo && jo && fusing && (
+          <>
+            <div style={{ padding: '10px 12px', background: '#f8fafc', border: '1px solid var(--border)', borderRadius: 6, marginBottom: 12, fontSize: 12 }}>
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>Fabrics sent</div>
+              {jo.items.map(i => (
+                <div key={i.id} style={{ color: 'var(--text-muted)' }}>
+                  {i.description} · {formatQty(i.orderedQuantity)} {shortUnit(i.unitOfMeasure) || i.unitOfMeasure}
+                </div>
+              ))}
+            </div>
+
+            <div className="form-group">
+              <label>Fabric Received (fused) *</label>
+              <SearchableSelect
+                value={form.fused.fabricId} onChange={pickOutputFabric} placeholder="Select the fused fabric…"
+                options={outputOptions}
+              />
+            </div>
+            {form.fused.fabricId === NEW_FABRIC && (
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
+                <div className="form-group">
+                  <label>New Fabric Name *</label>
+                  <input value={form.fused.newName} onChange={e => patchFused({ newName: e.target.value })} maxLength={200} />
+                </div>
+                <div className="form-group">
+                  <label>Fabric Type</label>
+                  <input value={form.fused.newType} onChange={e => patchFused({ newType: e.target.value.toUpperCase() })} maxLength={50} />
+                </div>
+                <div className="form-group">
+                  <label>Composition (m / unit) *</label>
+                  <input type="number" min="0" step="0.01" value={form.fused.newComposition}
+                    onChange={e => patchFused({ newComposition: e.target.value })} />
+                </div>
+                <div style={{ gridColumn: '1 / -1', fontSize: 11, color: 'var(--text-muted)', marginTop: -6 }}>
+                  The fabric code is assigned automatically when the GRN is saved.
+                </div>
+              </div>
+            )}
+
+            <div style={{ margin: '4px 0 12px', padding: '10px 12px', background: '#f8fafc', border: '1px solid var(--border)', borderRadius: 6 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 2 }}>Metres received</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
+                Add one entry per piece or lot that came back. No roll numbers are needed.
+              </div>
+              {form.fused.meters.map((m, i) => (
+                <div key={i} style={{ display: 'grid', gridTemplateColumns: '90px 1fr 32px', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Entry {i + 1}</span>
+                  <input type="number" min="0" step="0.001" placeholder="Metres" style={{ textAlign: 'right' }}
+                    value={m} onChange={e => setMeter(i, e.target.value)} />
+                  <button type="button" className="btn-icon" title="Remove entry" style={{ color: '#dc2626' }}
+                    disabled={form.fused.meters.length === 1 && m === ''} onClick={() => removeMeter(i)}>
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))}
+              <button type="button" className="btn btn-sm btn-secondary" onClick={addMeter}><Plus size={14} />Add metres</button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              <div className="form-group">
+                <label>Job Rate (per metre)</label>
+                <input type="number" min="0" step="0.01" style={{ textAlign: 'right' }} placeholder="0.00"
+                  value={form.fused.rate} onChange={e => patchFused({ rate: e.target.value })} />
+              </div>
+              <div className="form-group" style={{ justifyContent: 'flex-end' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 10, margin: 0, cursor: 'pointer', fontSize: 13, fontWeight: 600, paddingTop: 22 }}>
+                  <input type="checkbox" checked={form.fused.jobComplete}
+                    style={{ width: 16, height: 16, margin: 0, padding: 0, flex: '0 0 16px' }}
+                    onChange={e => patchFused({ jobComplete: e.target.checked })} />
+                  <span>Job complete: consume the fabrics sent</span>
+                </label>
+              </div>
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', margin: '-4px 0 8px' }}>
+              Leave unticked if more fused fabric is still to come. The fabrics sent stay with the party until you tick this on a GRN or close the job order.
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 24, fontWeight: 700, color: 'var(--navy)', margin: '10px 0 14px' }}>
+              <span>Total Metres: {formatQty(totalQty)}</span>
+              <span>Grand Total: {formatInr(totalAmount)}</span>
+            </div>
+          </>
+        )}
         {!loadingJo && jo && (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: '2.4fr .8fr .9fr .9fr 1fr 1fr 1fr', gap: 8, fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 4 }}>
+            {!fusing && <div style={{ display: 'grid', gridTemplateColumns: '2.4fr .8fr .9fr .9fr 1fr 1fr 1fr', gap: 8, fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 4 }}>
               <span>Description</span><span>Unit</span>
               <span style={{ textAlign: 'right' }}>Ordered</span><span style={{ textAlign: 'right' }}>Pending</span>
               <span style={{ textAlign: 'right' }}>Receive Now</span><span style={{ textAlign: 'right' }}>Unit Price</span>
               <span style={{ textAlign: 'right' }}>Amount</span>
-            </div>
+            </div>}
             {form.lines.map((l, idx) => {
               const qty = lineQty(l)
               const over = !l.fabric && qty > Math.max(l.balance, 0) && qty > 0
@@ -289,10 +452,12 @@ export function JobOrderGrnFormModal({ initial, presetJobOrderId, onClose, onSav
                 </div>
               )
             })}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 24, fontWeight: 700, color: 'var(--navy)', margin: '10px 0 14px' }}>
-              <span>Total Qty: {formatQty(totalQty)}</span>
-              <span>Grand Total: {formatInr(totalAmount)}</span>
-            </div>
+            {!fusing && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 24, fontWeight: 700, color: 'var(--navy)', margin: '10px 0 14px' }}>
+                <span>Total Qty: {formatQty(totalQty)}</span>
+                <span>Grand Total: {formatInr(totalAmount)}</span>
+              </div>
+            )}
 
             <div className="form-group">
               <label>Notes</label>
