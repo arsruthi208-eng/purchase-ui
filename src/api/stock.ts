@@ -95,6 +95,25 @@ export interface CreateAccessoryAdjustmentRequest {
   reason: string
 }
 
+export interface FabricReconcileRequest {
+  fabricId: string
+  reconciliationDate: string
+  reason: string
+}
+
+export interface FabricReconcileResponse {
+  id: string
+  fabricId: string
+  fabricName: string
+  reconciliationDate: string
+  previousQuantity: number
+  newQuantity: number
+  rollTotal: number
+  deltaQuantity: number
+  reason: string
+  createdBy?: string | null
+}
+
 export interface CreateStockEntryRequest {
   itemType: string
   referenceId: string
@@ -160,4 +179,6 @@ export const stockApi = {
     api.post<AccessoryAdjustment>('/api/v1/stock/accessory-adjustments', data).then(r => r.data),
   listAccessoryAdjustments: (accessoryId: string) =>
     api.get<AccessoryAdjustment[]>('/api/v1/stock/accessory-adjustments', { params: { accessoryId } }).then(r => r.data),
+  reconcileFabricToRolls: (data: FabricReconcileRequest) =>
+    api.post<FabricReconcileResponse>('/api/v1/stock/fabric-reconcile', data).then(r => r.data),
 }

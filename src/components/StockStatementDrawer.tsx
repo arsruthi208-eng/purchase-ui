@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { Download } from '../icons'
 import { stockApi, type StockStatement, type StockBalanceSummary } from '../api/stock'
 import { exportStockStatement } from '../utils/exportStockStatement'
+import { today } from './ui'
+import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 import '../pages/stock.css'
 
 const n2 = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -14,10 +16,12 @@ type Preset = 'all' | 'month' | '30' | 'custom'
  * Item statement: opening balance, every IN/OUT with the document that caused it, running balance, closing balance.
  * This is the page the godown team compares with the physical count.
  */
-export function StockStatementDrawer({ itemType, summary, onClose }: {
+export function StockStatementDrawer({ itemType, summary, onClose, onReconciled }: {
   itemType: string
   summary: StockBalanceSummary
   onClose: () => void
+  /** Called after a successful match-ledger-to-rolls so the parent can reload balances. */
+  onReconciled?: () => void
 }) {
   const [preset, setPreset] = useState<Preset>('all')
   const [from, setFrom] = useState('')
@@ -27,6 +31,22 @@ export function StockStatementDrawer({ itemType, summary, onClose }: {
   const [error, setError] = useState('')
   const [onlyType, setOnlyType] = useState<'' | 'IN' | 'OUT'>('')
   const [search, setSearch] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  const [showReconcile, setShowReconcile] = useState(false)
+  const [reconcileReason, setReconcileReason] = useState('')
+  const [reconcileSaving, setReconcileSaving] = useState(false)
+  const [reconcileError, setReconcileError] = useState('')
+  // After a successful reconcile the parent refreshes balances; keep local numbers until then.
+  const [localDrift, setLocalDrift] = useState(summary.drift ?? 0)
+  const [localBalance, setLocalBalance] = useState(summary.balance)
+  const [localRollTotal, setLocalRollTotal] = useState(summary.rollTotal ?? 0)
+
+  useEffect(() => {
+    setLocalDrift(summary.drift ?? 0)
+    setLocalBalance(summary.balance)
+    setLocalRollTotal(summary.rollTotal ?? 0)
+  }, [summary])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -40,7 +60,7 @@ export function StockStatementDrawer({ itemType, summary, onClose }: {
       .then(setData)
       .catch((e: any) => setError(e?.response?.data?.message ?? e.message ?? 'Could not load statement'))
       .finally(() => setLoading(false))
-  }, [itemType, summary.referenceId, from, to])
+  }, [itemType, summary.referenceId, from, to, reloadKey])
 
   const applyPreset = (p: Preset) => {
     setPreset(p)
@@ -59,8 +79,32 @@ export function StockStatementDrawer({ itemType, summary, onClose }: {
   }, [data, onlyType, search])
 
   const unit = data?.unit ?? ''
-  const drift = summary.drift ?? 0
-  const hasDrift = itemType === 'FABRIC' && Math.abs(drift) > 0.005
+  const hasDrift = itemType === 'FABRIC' && Math.abs(localDrift) > 0.005
+  const delta = localRollTotal - localBalance
+
+  const doReconcile = async () => {
+    if (!reconcileReason.trim()) { setReconcileError('Enter a reason (e.g. godown count matches rolls)'); return }
+    setReconcileSaving(true); setReconcileError('')
+    try {
+      const res = await stockApi.reconcileFabricToRolls({
+        fabricId: summary.referenceId,
+        reconciliationDate: today(),
+        reason: reconcileReason.trim(),
+      })
+      setLocalBalance(res.newQuantity)
+      setLocalRollTotal(res.rollTotal)
+      setLocalDrift(0)
+      setShowReconcile(false)
+      setReconcileReason('')
+      setReloadKey(k => k + 1)
+      onReconciled?.()
+    } catch (e: any) {
+      if (isForbiddenError(e)) setReconcileError(PERMISSION_DENIED_MSG)
+      else setReconcileError(e?.response?.data?.message ?? e.message ?? 'Reconcile failed')
+    } finally {
+      setReconcileSaving(false)
+    }
+  }
 
   return (
     <div className="stk-overlay" onClick={onClose}>
@@ -79,8 +123,43 @@ export function StockStatementDrawer({ itemType, summary, onClose }: {
         <div className="stk-drawer-body">
           {hasDrift && (
             <div className="stk-warn">
-              <b>Ledger and rolls disagree by {n2(Math.abs(drift))} {unit || 'm'}.</b> The ledger says {n2(summary.balance)}, but rolls in the godown add up to {n2(summary.rollTotal ?? 0)}.
-              Cutting uses rolls, so use <b>Adjust Stock</b> to match the godown count.
+              <b>Ledger and rolls disagree by {n2(Math.abs(localDrift))} {unit || 'm'}.</b>
+              {' '}The ledger (passbook) says {n2(localBalance)}, but rolls add up to {n2(localRollTotal)}.
+              Cutting uses rolls — so if the physical godown matches the roll total ({n2(localRollTotal)}),
+              use <b>Match ledger to rolls</b> to bring the passbook into line.
+              {' '}If the godown matches the ledger instead, correct individual roll metres with <b>Adjust Stock</b> first.
+              <div style={{ marginTop: 12 }}>
+                {!showReconcile ? (
+                  <button
+                    type="button"
+                    className="stk-pill on"
+                    onClick={() => { setShowReconcile(true); setReconcileError(''); setReconcileReason('') }}
+                  >
+                    Match ledger to rolls ({delta > 0 ? '+' : ''}{n2(delta)} {unit || 'm'})
+                  </button>
+                ) : (
+                  <div style={{ background: '#fff', border: '1.5px solid #f59e0b', borderRadius: 10, padding: 14, maxWidth: 560 }}>
+                    <div style={{ fontSize: 15, marginBottom: 10, color: 'var(--text-main)' }}>
+                      This will book <b>{delta > 0 ? '+' : ''}{n2(delta)} {unit || 'm'}</b> on the ledger only.
+                      Rolls stay as they are. New balance will be <b>{n2(localRollTotal)}</b>.
+                    </div>
+                    <label style={{ fontSize: 14, fontWeight: 600, display: 'block', marginBottom: 4 }}>Reason *</label>
+                    <input
+                      style={{ width: '100%', marginBottom: 8 }}
+                      placeholder="e.g. Godown count matches rolls after recount"
+                      value={reconcileReason}
+                      onChange={e => setReconcileReason(e.target.value)}
+                    />
+                    {reconcileError && <div style={{ color: '#b91c1c', fontSize: 14, marginBottom: 8 }}>{reconcileError}</div>}
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button type="button" className="stk-pill on" disabled={reconcileSaving} onClick={doReconcile}>
+                        {reconcileSaving ? 'Saving…' : 'Confirm match'}
+                      </button>
+                      <button type="button" className="stk-pill" disabled={reconcileSaving} onClick={() => setShowReconcile(false)}>Cancel</button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

@@ -924,13 +924,18 @@ export default function Stock() {
           )}
           <div className="stk-hint">
             <b>Reserved</b> = quantity already promised to draft DCs (not yet confirmed). <b>Available</b> = Balance − Reserved, the quantity a new DC can still take.
-            {isFabric && <> A yellow <b>Rolls differ</b> tag means the ledger and the physical rolls disagree; use <b>Adjust Stock</b> to match the godown.</>}
+            {isFabric && <> A yellow <b>Rolls differ</b> tag means the ledger (passbook) and the rolls disagree. Open the item statement and use <b>Match ledger to rolls</b> when the godown matches the roll total.</>}
           </div>
         </div>
       )}
 
       {statementItem && (
-        <StockStatementDrawer itemType={itemType} summary={statementItem} onClose={() => setStatementItem(null)} />
+        <StockStatementDrawer
+          itemType={itemType}
+          summary={statementItem}
+          onClose={() => setStatementItem(null)}
+          onReconciled={() => { loadBalances(); setStatementItem(null) }}
+        />
       )}
 
       {/* ── ACCESSORY GODOWN COUNT MODAL ── */}
