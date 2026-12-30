@@ -7,7 +7,7 @@ import { cuttingApi, type CuttingOrder, type CreateCuttingRequest, type CreateCu
 import { type FabricRoll, fabricRollsApi } from '../api/fabricRolls'
 import { schoolsApi, type School } from '../api/schools'
 import { schoolOrdersApi, type SchoolOrderSummary, type SchoolOrderDetail } from '../api/schoolOrders'
-import { stylesApi, type Style } from '../api/styles'
+import { stylesApi, COAT_ROLES, isCoatStyle, rateForRole, type Style } from '../api/styles'
 import { fabricsApi, type Fabric } from '../api/fabrics'
 import { coloursApi, type Colour } from '../api/colours'
 import { stockApi } from '../api/stock'
@@ -34,12 +34,31 @@ interface LineState {
   notes?: string
   availableRolls: FabricRoll[]
   selectedRollIds: string[]
+  /** Coat styles: PLAIN / LINING / FUSING / FOAM — one line per fabric, all sharing [group] */
+  fabricRole?: string
+  group?: string
 }
 
 const emptyLine = (): LineState => ({
   styleId: '', fabricId: '', colourId: '', gender: 'BOYS', standard: '', size: '', quantity: 0,
   fabricConsumed: 0, availableRolls: [], selectedRollIds: [],
 })
+
+const ROLE_LABEL: Record<string, string> = Object.fromEntries(COAT_ROLES.map(r => [r.role, r.label]))
+const newGroup = () => `coat-${Math.random().toString(36).slice(2, 10)}`
+/** Lines that add to the piece total: ordinary lines and a coat's PLAIN line */
+const countsPieces = (l: { fabricRole?: string }) => !l.fabricRole || l.fabricRole === 'PLAIN'
+const metres = (qty: number, rate?: number) => (rate && qty > 0 ? Math.round(qty * rate * 100) / 100 : 0)
+
+/** A coat is cut from 4 fabrics: one line per fabric, all with the same piece quantity. */
+const coatLines = (base: LineState, style?: Style): LineState[] => {
+  const group = newGroup()
+  return COAT_ROLES.map(r => ({
+    ...emptyLine(), styleId: base.styleId, gender: base.gender, standard: base.standard, size: base.size,
+    quantity: base.quantity, fabricRole: r.role, group,
+    fabricConsumed: metres(base.quantity, rateForRole(style, r.role)),
+  }))
+}
 
 export default function Cutting() {
   const navigate = useNavigate()
@@ -112,7 +131,7 @@ export default function Cutting() {
         // If no rolls yet → auto-calc from style's rate so the user can still save
         let fabricConsumed = 0
         if (rolls.length === 0) {
-          const rate = styleMapRef.current[l.styleId]?.fabricConsumptionRate
+          const rate = rateForRole(styleMapRef.current[l.styleId], l.fabricRole)
           if (rate && l.quantity > 0) {
             fabricConsumed = Math.round(l.quantity * rate * 100) / 100
           }
@@ -137,7 +156,7 @@ export default function Cutting() {
       //   meter: qty × 1.30 m/pc  (actual metres cut, not full roll length)
       // If no rate is configured on the style, fall back to sum of roll quantities
       // so the user is not blocked when rate is missing.
-      const rate = styleMapRef.current[l.styleId]?.fabricConsumptionRate
+      const rate = rateForRole(styleMapRef.current[l.styleId], l.fabricRole)
       let fabricConsumed: number
       if (rate && l.quantity > 0 && selectedRollIds.length > 0) {
         fabricConsumed = Math.round(l.quantity * rate * 100) / 100
@@ -182,21 +201,14 @@ export default function Cutting() {
         if (g) g.qty += item.quantity
         else groups.set(key, { item, qty: item.quantity })
       })
-      const autoLines: LineState[] = Array.from(groups.values()).map(({ item, qty }) => {
-        const rate = styleMapRef.current[item.styleId]?.fabricConsumptionRate
-        const fabricConsumed = rate && qty > 0 ? Math.round(qty * rate * 100) / 100 : 0
-        return {
-          styleId: item.styleId,
-          fabricId: '',
-          colourId: '',
-          gender: item.gender,
-          standard: item.standard,
-          size: '',
-          quantity: qty,
-          fabricConsumed,
-          availableRolls: [],
-          selectedRollIds: [],
+      const autoLines: LineState[] = Array.from(groups.values()).flatMap(({ item, qty }) => {
+        const style = styleMapRef.current[item.styleId]
+        const base: LineState = {
+          ...emptyLine(), styleId: item.styleId, gender: item.gender, standard: item.standard, quantity: qty,
+          fabricConsumed: metres(qty, style?.fabricConsumptionRate),
         }
+        // Coat: one piece quantity, 4 fabric lines (plain / lining / fusing / foam)
+        return isCoatStyle(style) ? coatLines(base, style) : [base]
       })
       setLines(autoLines.length > 0 ? autoLines : [emptyLine()])
     } catch {
@@ -205,18 +217,49 @@ export default function Cutting() {
   }
 
   const updateLine = (idx: number, patch: Partial<LineState>) => {
-    setLines(prev => prev.map((line, i) => {
-      if (i !== idx) return line
-      const merged = { ...line, ...patch }
-      // Auto-recalculate fabric consumed when qty or style changes (only if no rolls selected)
-      if (('quantity' in patch || 'styleId' in patch) && merged.selectedRollIds.length === 0) {
-        const rate = styleMapRef.current[merged.styleId]?.fabricConsumptionRate
-        if (rate && merged.quantity > 0) {
-          merged.fabricConsumed = Math.round(merged.quantity * rate * 100) / 100
+    setLines(prev => {
+      const target = prev[idx]
+      // Piece quantity / gender / standard / size are shared by all 4 fabrics of a coat
+      const shared: Partial<LineState> = {}
+      ;(['quantity', 'gender', 'standard', 'size'] as const).forEach(k => {
+        if (k in patch) (shared as Record<string, unknown>)[k] = patch[k]
+      })
+      const syncGroup = !!target.group && Object.keys(shared).length > 0
+      return prev.map((line, i) => {
+        const inGroup = syncGroup && line.group === target.group
+        if (i !== idx && !inGroup) return line
+        const merged = { ...line, ...(i === idx ? patch : shared) }
+        if (merged.fabricRole) {
+          // Coat fabric: metres always = pieces x THIS fabric's own rate
+          if ('quantity' in patch || 'styleId' in patch) {
+            merged.fabricConsumed = metres(merged.quantity, rateForRole(styleMapRef.current[merged.styleId], merged.fabricRole))
+          }
+        } else if (('quantity' in patch || 'styleId' in patch) && merged.selectedRollIds.length === 0) {
+          // Auto-recalculate fabric consumed when qty or style changes (only if no rolls selected)
+          const rate = styleMapRef.current[merged.styleId]?.fabricConsumptionRate
+          if (rate && merged.quantity > 0) {
+            merged.fabricConsumed = Math.round(merged.quantity * rate * 100) / 100
+          }
         }
-      }
-      return merged
-    }))
+        return merged
+      })
+    })
+  }
+
+  /** Picking a coat style turns the line into 4 fabric lines; switching away turns it back into one. */
+  const changeStyle = (idx: number, styleId: string) => {
+    const style = styleMapRef.current[styleId]
+    const cur = lines[idx]
+    if (!cur) return
+    if (!isCoatStyle(style) && !cur.group) { updateLine(idx, { styleId }); return }
+    setLines(prev => {
+      const at = cur.group ? prev.findIndex(l => l.group === cur.group) : idx
+      const rest = cur.group ? prev.filter(l => l.group !== cur.group) : prev.filter((_, i) => i !== idx)
+      const base: LineState = { ...emptyLine(), styleId, gender: cur.gender, standard: cur.standard, size: cur.size, quantity: cur.quantity,
+        fabricConsumed: metres(cur.quantity, style?.fabricConsumptionRate) }
+      const fresh = isCoatStyle(style) ? coatLines(base, style) : [base]
+      return [...rest.slice(0, at), ...fresh, ...rest.slice(at)]
+    })
   }
 
   const applyFabricToAll = async (fabricId: string, colourId: string) => {
@@ -224,13 +267,21 @@ export default function Cutting() {
     for (let i = 1; i < lines.length; i++) await loadRollsForLine(i, fabricId)
   }
 
-  const removeLine = (idx: number) => setLines(prev => prev.filter((_, i) => i !== idx))
+  const removeLine = (idx: number) => setLines(prev => {
+    const g = prev[idx]?.group
+    const next = g ? prev.filter(l => l.group !== g) : prev.filter((_, i) => i !== idx)
+    return next.length > 0 ? next : [emptyLine()]
+  })
 
   const checkAndSave = async () => {
     if (!schoolOrderId) { setError('School order is required (or choose SAMPLES)'); return }
     if (!schoolId || !cuttingDate) { setError('School and date are required'); return }
     if (lines.some(l => !l.styleId || !l.fabricId || !l.gender || !l.quantity)) {
       setError('Each line needs style, fabric, gender, and quantity'); return
+    }
+    const noRate = lines.find(l => l.fabricRole && !rateForRole(styleMap[l.styleId], l.fabricRole))
+    if (noRate) {
+      setError(`${styleMap[noRate.styleId]?.styleName}: set the ${ROLE_LABEL[noRate.fabricRole!]?.toLowerCase()} consumption on the Style first (Products > Styles)`); return
     }
     if (lines.some(l => !l.fabricConsumed || l.fabricConsumed <= 0)) {
       setError('Each line must have fabric consumed > 0. Select rolls or ensure style has a fabric rate.'); return
@@ -319,6 +370,8 @@ export default function Cutting() {
           fabricConsumed: l.fabricConsumed,
           notes: l.notes,
           rollIds: l.selectedRollIds.length > 0 ? l.selectedRollIds : undefined,
+          fabricRole: l.fabricRole,
+          fabricGroup: l.group,
         }) satisfies CreateCuttingItemRequest),
       }
       await cuttingApi.create(payload)
@@ -440,32 +493,53 @@ export default function Cutting() {
           <div style={{ maxHeight: 480, overflowY: 'auto' }}>
             {lines.map((line, idx) => (
               <div key={idx} style={{ marginBottom: 14, padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid var(--border)' }}>
+                {line.fabricRole && (
+                  <div style={{ marginBottom: 6 }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 10px', borderRadius: 20, background: '#fef3c7', color: '#92400e', textTransform: 'uppercase' }}>
+                      {ROLE_LABEL[line.fabricRole]}
+                    </span>
+                    {line.fabricRole === 'PLAIN' && (
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 8 }}>
+                        Coat: pieces are entered once; lining, fusing and foam use the same quantity
+                      </span>
+                    )}
+                  </div>
+                )}
                 {/* Row 1: Style, Fabric + Delete */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6, alignItems: 'center', marginBottom: 6 }}>
-                  <SearchableSelect
-                    value={line.styleId}
-                    onChange={v => updateLine(idx, { styleId: v })}
-                    placeholder="Style…"
-                    options={styles.map(s => ({ value: s.id, label: s.styleName }))}
-                  />
+                  {line.fabricRole && line.fabricRole !== 'PLAIN' ? (
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--navy)' }}>
+                      {styleMap[line.styleId]?.styleName} <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>· same {line.quantity || 0} pcs</span>
+                    </div>
+                  ) : (
+                    <SearchableSelect
+                      value={line.styleId}
+                      onChange={v => changeStyle(idx, v)}
+                      placeholder="Style…"
+                      options={styles.map(s => ({ value: s.id, label: s.styleName }))}
+                    />
+                  )}
                   <SearchableSelect
                     value={line.fabricId}
                     onChange={v => loadRollsForLine(idx, v)}
-                    placeholder="Fabric…"
+                    placeholder={line.fabricRole ? `${ROLE_LABEL[line.fabricRole]} fabric…` : 'Fabric…'}
                     options={fabrics.map(f => ({ value: f.id, label: `${f.fabricCode} — ${f.fabricName}` }))}
                   />
-                  <button className="btn-icon" style={{ color: '#dc2626' }} title="Remove" disabled={lines.length === 1} onClick={() => removeLine(idx)}>
-                    <Trash2 size={14} />
-                  </button>
+                  {line.fabricRole && line.fabricRole !== 'PLAIN' ? <span /> : (
+                    <button className="btn-icon" style={{ color: '#dc2626' }} title={line.group ? 'Remove this coat (all 4 fabrics)' : 'Remove'} disabled={lines.length === 1 && !line.group} onClick={() => removeLine(idx)}>
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
                 {/* Row 2: Colour | Gender | Std | Size | Qty */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(110px, 1.5fr) 90px minmax(80px, 1fr) 90px', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: line.fabricRole && line.fabricRole !== 'PLAIN' ? '1fr' : 'minmax(110px, 1.5fr) 90px minmax(80px, 1fr) 90px', gap: 6, alignItems: 'center', marginBottom: 8 }}>
                   <SearchableSelect
                     value={line.colourId ?? ''}
                     onChange={v => updateLine(idx, { colourId: v })}
                     placeholder="Colour"
                     options={colours.map(c => ({ value: c.id, label: c.colourName }))}
                   />
+                  {!(line.fabricRole && line.fabricRole !== 'PLAIN') && (<>
                   <select value={line.gender} onChange={e => updateLine(idx, { gender: e.target.value })}
                     style={{ width: '100%' }}>
                     <option value="BOYS">BOYS</option>
@@ -477,9 +551,10 @@ export default function Cutting() {
                   <input type="number" placeholder="Qty" value={line.quantity || ''}
                     onChange={e => updateLine(idx, { quantity: Number(e.target.value) })}
                     style={{ width: '100%', minWidth: 0 }} />
+                  </>)}
                 </div>
 
-                {idx === 0 && line.fabricId && lines.length > 1 && (
+                {idx === 0 && line.fabricId && lines.length > 1 && !lines.some(l => l.fabricRole) && (
                   <button type="button" className="btn btn-sm btn-secondary" style={{ marginBottom: 8 }}
                     onClick={() => applyFabricToAll(line.fabricId, line.colourId)}>
                     Use this fabric &amp; colour for all lines
@@ -488,7 +563,7 @@ export default function Cutting() {
 
                 {/* Row 2: Roll picker or fabric consumed display */}
                 {line.fabricId ? (() => {
-                  const rate = styleMap[line.styleId]?.fabricConsumptionRate
+                  const rate = rateForRole(styleMap[line.styleId], line.fabricRole)
                   const requiredMeters = rate && line.quantity > 0
                     ? Math.round(line.quantity * rate * 100) / 100
                     : undefined
@@ -565,7 +640,7 @@ export default function Cutting() {
           </button>
 
           <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>
-            Total: <strong>{lines.reduce((s, l) => s + (l.quantity || 0), 0)} pcs</strong>
+            Total: <strong>{lines.filter(countsPieces).reduce((s, l) => s + (l.quantity || 0), 0)} pcs</strong>
             {' · '}Fabric required: <strong>{lines.reduce((s, l) => s + (l.fabricConsumed || 0), 0).toFixed(2)}</strong>
           </div>
 

@@ -1,5 +1,5 @@
 import logoSrc from '../assets/apple-uniformm-logo.png'
-import type { CuttingOrder } from '../api/cutting'
+import { countsPieces, totalPieces, type CuttingOrder } from '../api/cutting'
 import type { StitchingDc } from '../api/stitchingDc'
 import type { IroningDc } from '../api/ironingDc'
 import { processTypeBySlug, PROCESS_TYPES, type ProcessDc } from '../api/processDc'
@@ -211,7 +211,11 @@ async function buildCuttingDcHtml(doc: CuttingOrder): Promise<string> {
   const fabrics = await fabricsApi.list().catch(() => [])
   const unitOf = (fabricId: string) => fabrics.find(f => f.id === fabricId)?.unitOfMeasure ?? 'METER'
   const fabricSuffix = sharedUnitSuffix(doc.items.map(i => unitOf(i.fabricId)))
-  const totalQty    = doc.items.reduce((s, i) => s + i.quantity, 0)
+  // coat: lining / fusing / foam lines repeat the plain line's pieces — count pieces once
+  const totalQty    = totalPieces(doc.items)
+  let pieceNo = 0
+  const lineNos     = doc.items.map(i => (countsPieces(i) ? ++pieceNo : pieceNo))
+  const roleLabel: Record<string, string> = { PLAIN: 'Plain', LINING: 'Lining', FUSING: 'Fusing', FOAM: 'Foam' }
   const totalFabric = doc.items.reduce((s, i) => s + i.fabricConsumed, 0)
 
   // ── Roll issue plan (what stock must hand over) ──────────────────────────
@@ -228,7 +232,7 @@ async function buildCuttingDcHtml(doc: CuttingOrder): Promise<string> {
       it.rolls.forEach(r => {
         const used = Number(r.consumedQuantity ?? 0)
         const row = rollMap.get(r.id) ?? { fabric: it.fabricName, unit, rollNo: r.rollNumber, lines: [], length: 0, issue: 0, balance: Number(r.quantityMeters), est: false }
-        if (used > 0) { row.issue += used; row.lines.push(idx + 1) }
+        if (used > 0) { row.issue += used; row.lines.push(lineNos[idx]) }
         row.est = row.est || !!r.consumedEstimated
         rollMap.set(r.id, row)
       })
@@ -239,7 +243,7 @@ async function buildCuttingDcHtml(doc: CuttingOrder): Promise<string> {
       if (running[r.id] === undefined) running[r.id] = Number(r.quantityMeters)
       const row = rollMap.get(r.id) ?? { fabric: it.fabricName, unit, rollNo: r.rollNumber, lines: [], length: Number(r.quantityMeters), issue: 0, balance: 0, est: false }
       const take = Math.max(0, Math.min(need, running[r.id]))
-      if (take > 0) { row.issue += take; row.lines.push(idx + 1); running[r.id] -= take; need -= take }
+      if (take > 0) { row.issue += take; row.lines.push(lineNos[idx]); running[r.id] -= take; need -= take }
       row.balance = running[r.id]
       rollMap.set(r.id, row)
     })
@@ -289,13 +293,13 @@ async function buildCuttingDcHtml(doc: CuttingOrder): Promise<string> {
       </tr></thead>
       <tbody>
         ${doc.items.map((it, i) => `<tr>
-          <td class="ctr">${i + 1}</td>
-          <td style="font-weight:600">${esc(it.styleName)}</td>
+          <td class="ctr">${lineNos[i]}</td>
+          <td style="font-weight:600">${esc(it.styleName)}${it.fabricRole ? ` <span style="font-weight:400">(${roleLabel[it.fabricRole] ?? esc(it.fabricRole)})</span>` : ''}</td>
           <td>${esc(it.fabricName)}</td>
           <td>${esc(it.colourName)}</td>
           <td class="ctr">${esc(it.gender)}</td>
           <td class="ctr">${esc(it.standard)}</td>
-          <td class="num" style="font-weight:700">${it.quantity.toLocaleString('en-IN')}</td>
+          <td class="num" style="font-weight:700">${countsPieces(it) ? it.quantity.toLocaleString('en-IN') : '<span style="font-weight:400">″</span>'}</td>
           <td class="num" style="font-weight:700">${Number(it.fabricConsumed).toFixed(2)} ${shortUnit(unitOf(it.fabricId))}</td>
         </tr>`).join('')}
       </tbody>
@@ -317,7 +321,7 @@ async function buildCuttingDcHtml(doc: CuttingOrder): Promise<string> {
       { label: 'Sales Order',    value: esc(doc.schoolOrderNumber || (doc.notes === 'SAMPLES' || !doc.schoolOrderId ? 'SAMPLES' : undefined)) },
       { label: 'Received By',    value: esc(doc.sentToPersonName) },
     ],
-    statsHtml: statHtml('Lines', String(doc.items.length)) + statHtml('Total Pieces', totalQty.toLocaleString('en-IN')) + statHtml('Fabric Consumed', `${totalFabric.toFixed(2)}${fabricSuffix}`),
+    statsHtml: statHtml('Fabric Lines', String(doc.items.length)) + statHtml('Total Pieces', totalQty.toLocaleString('en-IN')) + statHtml('Fabric Consumed', `${totalFabric.toFixed(2)}${fabricSuffix}`),
     bodyHtml,
   })
 }

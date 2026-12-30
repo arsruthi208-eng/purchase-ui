@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { cuttingApi, type CuttingOrder } from '../api/cutting'
+import { cuttingApi, countsPieces, totalPieces, type CuttingOrder } from '../api/cutting'
 import { fabricRollsApi, type FabricRoll } from '../api/fabricRolls'
 import { fabricsApi } from '../api/fabrics'
 import { printCuttingDc, downloadCuttingDcAsImage } from '../utils/printDc'
@@ -275,7 +275,11 @@ export default function CuttingDetail() {
   if (loading) return <div className="page"><div className="loading">Loading…</div></div>
   if (!doc) return <div className="page"><div className="empty-state">Not found</div></div>
 
-  const totalQty    = doc.items.reduce((s, i) => s + i.quantity, 0)
+  // A coat has 4 fabric lines that repeat the same piece count: pieces are counted once (plain line)
+  const totalQty    = totalPieces(doc.items)
+  let pieceNo = 0
+  const lineNos     = doc.items.map(i => (countsPieces(i) ? ++pieceNo : pieceNo))
+  const ROLE_LABEL: Record<string, string> = { PLAIN: 'Plain', LINING: 'Lining', FUSING: 'Fusing', FOAM: 'Double side foam' }
   const totalFabric = doc.items.reduce((s, i) => s + i.fabricConsumed, 0)
   const fabricTotalSuffix = sharedUnitSuffix(doc.items.map(i => unitOf(i.fabricId)))
 
@@ -370,7 +374,7 @@ export default function CuttingDetail() {
         <div className="card-header">
           <h2>Cutting Lines</h2>
           <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-            {doc.items.length} line{doc.items.length !== 1 ? 's' : ''}
+            {doc.items.length} fabric line{doc.items.length !== 1 ? 's' : ''}
           </span>
         </div>
 
@@ -405,10 +409,17 @@ export default function CuttingDetail() {
                     width: 26, height: 26, borderRadius: '50%', background: 'var(--navy)',
                     color: '#fff', fontSize: 14, fontWeight: 700, flexShrink: 0,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  }}>{idx + 1}</span>
+                  }}>{lineNos[idx]}</span>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--navy)' }}>{item.styleName}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>{item.fabricName}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
+                      {item.fabricRole && (
+                        <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 8px', marginRight: 6, background: '#fef3c7', color: '#92400e', borderRadius: 20, textTransform: 'uppercase' }}>
+                          {ROLE_LABEL[item.fabricRole] ?? item.fabricRole}
+                        </span>
+                      )}
+                      {item.fabricName}
+                    </div>
                   </div>
                 </div>
 
@@ -431,14 +442,24 @@ export default function CuttingDetail() {
                 {/* Qty */}
                 <div style={{ textAlign: 'center' }}>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 2 }}>Qty (pcs)</div>
-                  {editing
+                  {editing && countsPieces(item)
                     ? <input
                         type="number" min="0"
                         value={editQtys[item.id] ?? item.quantity}
-                        onChange={e => setEditQtys(q => ({ ...q, [item.id]: Number(e.target.value) }))}
+                        onChange={e => {
+                          const v = Number(e.target.value)
+                          // A coat's lining / fusing / foam lines follow the plain line's piece count
+                          setEditQtys(q => {
+                            const next = { ...q, [item.id]: v }
+                            if (item.fabricGroup) doc.items.filter(x => x.fabricGroup === item.fabricGroup).forEach(x => { next[x.id] = v })
+                            return next
+                          })
+                        }}
                         style={{ width: 80, textAlign: 'center', padding: '4px 6px', border: '1px solid var(--border)', borderRadius: 4, fontSize: 16, fontWeight: 700 }}
                       />
-                    : <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--navy)' }}>{item.quantity.toLocaleString()}</div>
+                    : countsPieces(item)
+                      ? <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--navy)' }}>{item.quantity.toLocaleString()}</div>
+                      : <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>same {(editQtys[item.id] ?? item.quantity).toLocaleString()} pcs</div>
                   }
                 </div>
 

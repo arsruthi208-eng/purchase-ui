@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { Plus, Pencil, Trash2 } from '../icons'
 import { SearchableSelect } from '../components/ui/SearchableSelect'
-import { stylesApi, type Style, type CreateStyleRequest, type UpdateStyleRequest } from '../api/styles'
+import { stylesApi, COAT_ROLES, isCoatStyle, type Style, type CreateStyleRequest, type UpdateStyleRequest } from '../api/styles'
 import { schoolsApi, type School } from '../api/schools'
 import { Modal, FormError, FormActions, statusBadge, LoadError, FilterBar } from '../components/ui'
 import { useAlertDialog } from '../hooks/useAlertDialog'
@@ -68,6 +68,9 @@ export default function Styles() {
       styleName: s.styleName,
       pattern: s.pattern,
       fabricConsumptionRate: s.fabricConsumptionRate,
+      liningConsumptionRate: s.liningConsumptionRate,
+      fusingConsumptionRate: s.fusingConsumptionRate,
+      foamConsumptionRate: s.foamConsumptionRate,
       schoolIds: s.schoolIds ?? [],
     })
     setError('')
@@ -97,9 +100,17 @@ export default function Styles() {
     [schools, schoolSearch]
   )
 
+  const isCoatForm = isCoatStyle({ pattern: form.pattern, styleName: form.styleName })
+
   const save = async () => {
     if (!form.styleName.trim() || !form.pattern.trim()) {
       setError('Style name and pattern are required'); return
+    }
+    if (isCoatForm) {
+      const missing = COAT_ROLES.filter(r => !form[r.field] || Number(form[r.field]) <= 0)
+      if (missing.length > 0) {
+        setError(`Coat styles need all 4 fabric consumptions. Missing: ${missing.map(m => m.label).join(', ')}`); return
+      }
     }
     setSaving(true); setError('')
     try {
@@ -108,6 +119,9 @@ export default function Styles() {
           styleName: form.styleName,
           pattern: form.pattern,
           fabricConsumptionRate: form.fabricConsumptionRate,
+          liningConsumptionRate: form.liningConsumptionRate,
+          fusingConsumptionRate: form.fusingConsumptionRate,
+          foamConsumptionRate: form.foamConsumptionRate,
           schoolIds: form.schoolIds ?? [],
         }
         await stylesApi.update(editing.id, req)
@@ -169,6 +183,26 @@ export default function Styles() {
               <input value={form.pattern} onChange={e => setForm(p => ({ ...p, pattern: e.target.value }))} />
             )}
           </div>
+          {isCoatForm ? (
+            <div className="form-group">
+              <label>Fabric consumption <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(metres per piece, all 4 fabrics are cut for every coat)</span></label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                {COAT_ROLES.map(r => (
+                  <div key={r.role}>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 2 }}>{r.label} *</div>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="e.g. 0.4"
+                      value={form[r.field] ?? ''}
+                      onChange={e => setForm(p => ({ ...p, [r.field]: e.target.value ? Number(e.target.value) : undefined }))}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
           <div className="form-group">
             <label>Fabric consumption rate <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(per piece)</span></label>
             <input
@@ -180,6 +214,7 @@ export default function Styles() {
               onChange={e => setForm(p => ({ ...p, fabricConsumptionRate: e.target.value ? Number(e.target.value) : undefined }))}
             />
           </div>
+          )}
 
           {/* School association */}
           <div className="form-group">
@@ -318,7 +353,7 @@ export default function Styles() {
                 <th>Code</th>
                 <th>Style Name</th>
                 <th>Pattern</th>
-                <th style={{ textAlign: 'right' }}>per piece</th>
+                <th style={{ textAlign: 'right' }} title="Coats: plain / lining / fusing / foam">per piece</th>
                 <th>Schools</th>
                 <th>Status</th>
                 <th style={{ width: 80 }}></th>
@@ -333,7 +368,9 @@ export default function Styles() {
                   <td style={{ fontWeight: 500 }}>{s.styleName}</td>
                   <td><span className="badge badge-info">{s.pattern}</span></td>
                   <td style={{ textAlign: 'right', fontWeight: 500, color: s.fabricConsumptionRate ? 'var(--navy)' : 'var(--text-muted)' }}>
-                    {s.fabricConsumptionRate != null ? s.fabricConsumptionRate : '—'}
+                    {isCoatStyle(s)
+                      ? COAT_ROLES.map(r => s[r.field] ?? '—').join(' / ')
+                      : s.fabricConsumptionRate != null ? s.fabricConsumptionRate : '—'}
                   </td>
                   <td>
                     <SchoolTags names={s.schoolNames ?? []} />

@@ -15,6 +15,10 @@ export interface CuttingItem {
   fabricConsumed: number
   /** Metres per piece from the style's fabricConsumptionRate */
   fabricConsumptionRate?: number
+  /** Coat lines: PLAIN / LINING / FUSING / FOAM (null otherwise). Only PLAIN/null lines count as pieces. */
+  fabricRole?: string | null
+  /** Same on the 4 fabric lines of one coat */
+  fabricGroup?: string | null
   /** Rolls assigned to this cutting item */
   rolls: FabricRoll[]
 }
@@ -46,6 +50,10 @@ export interface CreateCuttingItemRequest {
   notes?: string
   /** IDs of rolls the user selected for this item */
   rollIds?: string[]
+  /** Coat styles: one line per fabric, all with the same piece quantity */
+  fabricRole?: string
+  /** Any key shared by the 4 fabric lines of one coat */
+  fabricGroup?: string
 }
 
 export interface CreateCuttingRequest {
@@ -73,3 +81,8 @@ export const cuttingApi = {
   confirm: (id: string) => api.post<CuttingOrder>(`/api/v1/cutting-orders/${id}/confirm`).then(r => r.data),
   delete: (id: string) => api.delete(`/api/v1/cutting-orders/${id}`),
 }
+
+/** Lines that add to the piece count: ordinary lines and a coat's PLAIN line (lining/fusing/foam repeat it). */
+export const countsPieces = (i: Pick<CuttingItem, 'fabricRole'>) => !i.fabricRole || i.fabricRole === 'PLAIN'
+export const totalPieces = (items: Pick<CuttingItem, 'fabricRole' | 'quantity'>[]) =>
+  items.filter(countsPieces).reduce((s, i) => s + i.quantity, 0)

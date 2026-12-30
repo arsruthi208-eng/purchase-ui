@@ -70,7 +70,7 @@ export default function UnitDc() {
       // Auto-fill items from cutting order
       // One line per style+gender+standard (sizes merged, also for older per-size cuttings)
       const grouped = new Map<string, { styleId: string; gender: string; standard: string; quantity: number }>()
-      detail.items.forEach(ci => {
+      detail.items.filter(ci => !ci.fabricRole || ci.fabricRole === 'PLAIN').forEach(ci => {   // coat: lining/fusing/foam lines repeat the pieces
         const key = `${ci.styleId}|${ci.gender}|${ci.standard}`
         const g = grouped.get(key)
         if (g) g.quantity += ci.quantity
@@ -248,7 +248,7 @@ export default function UnitDc() {
                 {form.items.map((line, idx) => (
                   <tr key={idx} style={{ borderTop: '1px solid var(--border)' }}>
                     <td style={{ padding: '8px 12px', fontWeight: 600, color: 'var(--navy)' }}>
-                      {selectedCutting?.items[idx]?.styleName ?? line.styleId}
+                      {selectedCutting?.items.find(i => i.styleId === line.styleId)?.styleName ?? line.styleId}
                     </td>
                     <td style={{ padding: '8px 12px' }}>
                       <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: '#f1f5f9', fontWeight: 600 }}>{line.gender}</span>
