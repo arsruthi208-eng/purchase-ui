@@ -36,6 +36,63 @@ export interface StockBalanceSummary {
   balance: number
   rollCount: number
   minStockMeters?: number
+  /** Promised to DRAFT documents but not yet taken out of stock */
+  reserved?: number
+  /** balance - reserved */
+  available?: number
+  /** Fabric: metres on AVAILABLE + IN_USE rolls */
+  rollTotal?: number | null
+  /** Fabric: ledger balance - roll total (non-zero = mismatch) */
+  drift?: number | null
+}
+
+export interface StockStatementRow {
+  id: string
+  date: string
+  movement: 'IN' | 'OUT'
+  quantity: number
+  runningBalance: number
+  sourceType: string
+  sourceLabel: string
+  docNumber?: string | null
+  docId?: string | null
+  route?: string | null
+  party?: string | null
+  detail?: string | null
+  notes?: string | null
+}
+
+export interface StockStatement {
+  itemType: string
+  referenceId: string
+  referenceName: string
+  unit: string
+  from?: string | null
+  to?: string | null
+  openingBalance: number
+  totalIn: number
+  totalOut: number
+  closingBalance: number
+  rows: StockStatementRow[]
+}
+
+export interface AccessoryAdjustment {
+  id: string
+  accessoryId: string
+  accessoryName: string
+  adjustmentDate: string
+  previousQuantity: number
+  newQuantity: number
+  deltaQuantity: number
+  reason: string
+  createdBy?: string | null
+}
+
+export interface CreateAccessoryAdjustmentRequest {
+  accessoryId: string
+  countedQuantity: number
+  adjustmentDate: string
+  reason: string
 }
 
 export interface CreateStockEntryRequest {
@@ -97,4 +154,10 @@ export const stockApi = {
     api.post<StockAdjustment>('/api/v1/stock/adjustments', data).then(r => r.data),
   listAdjustments: (fabricId: string) =>
     api.get<StockAdjustment[]>('/api/v1/stock/adjustments', { params: { fabricId } }).then(r => r.data),
+  ledger: (itemType: string, referenceId: string, from?: string, to?: string) =>
+    api.get<StockStatement>('/api/v1/stock/ledger', { params: { itemType, referenceId, from, to } }).then(r => r.data),
+  createAccessoryAdjustment: (data: CreateAccessoryAdjustmentRequest) =>
+    api.post<AccessoryAdjustment>('/api/v1/stock/accessory-adjustments', data).then(r => r.data),
+  listAccessoryAdjustments: (accessoryId: string) =>
+    api.get<AccessoryAdjustment[]>('/api/v1/stock/accessory-adjustments', { params: { accessoryId } }).then(r => r.data),
 }

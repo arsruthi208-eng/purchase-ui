@@ -10,6 +10,7 @@ import { BackButton, InfoRow, DocStat, StatsStrip, StatDivider, statusBadge } fr
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 import { shortUnit, sharedUnitSuffix } from '../utils/units'
+import { StockImpactPanel } from '../components/StockImpactPanel'
 
 export default function AccessoryDcDetail() {
   const { id } = useParams<{ id: string }>()
@@ -19,6 +20,7 @@ export default function AccessoryDcDetail() {
     [id]
   )
   const [busy, setBusy] = useState(false)
+  const [stockShort, setStockShort] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [editing, setEditing] = useState(false)
   const [editDate, setEditDate] = useState('')
@@ -77,7 +79,8 @@ export default function AccessoryDcDetail() {
           {doc.status === 'DRAFT' && !editing && <button className="btn btn-secondary" onClick={() => setEditing(true)}>Edit</button>}
           {editing && (<><button className="btn btn-secondary" onClick={cancelEdit}>Cancel</button><button className="btn btn-primary" disabled={busy} onClick={doSaveEdit}>{busy ? 'Saving…' : 'Save Changes'}</button></>)}
           {doc.status === 'DRAFT' && !editing && (
-            <button className="btn btn-primary" disabled={busy}
+            <button className="btn btn-primary" disabled={busy || stockShort}
+              title={stockShort ? 'Not enough accessory stock - see Stock impact below' : undefined}
               onClick={() => showConfirm('Confirm Accessory DC', 'Accessory stock will be deducted. This cannot be undone.', doConfirmDc)}>
               {busy ? 'Confirming…' : 'Confirm DC'}
             </button>
@@ -105,6 +108,14 @@ export default function AccessoryDcDetail() {
           <DocStat label="Total Quantity"  value={`${totalQty.toLocaleString()}${totalSuffix}`} />
         </StatsStrip>
       </div>
+
+      {doc.status === 'DRAFT' && !editing && (
+        <StockImpactPanel
+          itemType="ACCESSORY"
+          onShortChange={setStockShort}
+          needs={doc.items.filter(i => i.accessoryId).map(i => ({ referenceId: i.accessoryId!, name: i.accessoryName, qty: Number(i.quantity), unit: shortUnit(i.unitOfMeasure) }))}
+        />
+      )}
 
       <div className="card">
         <div className="card-header" style={{ borderBottom: '1px solid var(--border)' }}>

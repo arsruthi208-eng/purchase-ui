@@ -1,0 +1,77 @@
+/* Job Order GRN screens — scoped (.jog). Everything here is +2px over the app defaults. */
+.jog { font-size: 16px; color: var(--text-main); }
+.jog label { font-size: 15px; font-weight: 600; margin-bottom: 6px; color: var(--text-main); }
+.jog input:not([type=checkbox]), .jog select, .jog textarea {
+  font-size: 16px; min-height: 44px; padding: 10px 12px; border: 1.5px solid #b9c4dc; border-radius: 8px; background: #fff;
+}
+.jog input:not([type=checkbox]):hover, .jog select:hover { border-color: #8da0c8; }
+.jog input:not([type=checkbox]):focus, .jog select:focus, .jog textarea:focus {
+  border-color: var(--navy); box-shadow: 0 0 0 3px rgba(15, 35, 82, 0.14);
+}
+.jog input[readonly] { background: #f1f4fa; font-weight: 700; color: var(--navy); }
+.jog input.num, .jog .num { text-align: right; font-variant-numeric: tabular-nums; }
+.jog input.bad { border-color: #f59e0b; background: #fffbeb; }
+.jog input.err { border-color: #dc2626; background: #fef2f2; }
+.jog .btn { font-size: 16px; min-height: 44px; padding: 10px 20px; }
+.jog .btn-sm { font-size: 15px; min-height: 38px; padding: 6px 14px; }
+.jog .form-group { margin-bottom: 14px; }
+
+/* Numbered section cards */
+.jog-sec { border: 1.5px solid #c9d3e8; border-radius: 12px; background: #fff; margin-bottom: 18px; }
+.jog-sec-head { display: flex; align-items: center; gap: 12px; padding: 12px 18px; background: #f3f6fc; border-bottom: 1.5px solid #c9d3e8; border-radius: 10px 10px 0 0; }
+.jog-sec-no { width: 28px; height: 28px; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.jog-sec-title { font-size: 17px; font-weight: 700; color: var(--navy); }
+.jog-sec-sub { font-size: 13px; color: var(--text-muted); margin-top: 1px; }
+.jog-sec-right { margin-left: auto; font-size: 15px; font-weight: 700; color: var(--navy); font-variant-numeric: tabular-nums; }
+.jog-sec-body { padding: 18px; }
+.jog-grid { display: grid; gap: 16px; }
+.jog-hint { font-size: 13px; color: var(--text-muted); line-height: 1.45; margin-top: 4px; }
+.jog-err { font-size: 13px; color: #b91c1c; margin-top: 4px; font-weight: 500; }
+.jog-warn { font-size: 13px; color: #b45309; margin-top: 4px; }
+
+/* Party strip */
+.jog-party { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 10px 14px; background: #eef3fc; border: 1.5px solid #c9d3e8; border-radius: 10px; font-size: 15px; margin-bottom: 18px; }
+.jog-party b { color: var(--navy); }
+.jog-chip { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #e0e8f7; color: var(--navy); }
+
+/* Aligned tables */
+.jog-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; }
+.jog-table th { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); padding: 10px 12px; background: #f3f6fc; border-bottom: 1.5px solid #c9d3e8; text-align: left; }
+.jog-table td { padding: 10px 12px; border-bottom: 1px solid #e3e9f5; font-size: 15px; vertical-align: middle; }
+.jog-table tr:last-child td { border-bottom: none; }
+.jog-table th.r, .jog-table td.r { text-align: right; font-variant-numeric: tabular-nums; }
+.jog-table td input:not([type=checkbox]) { width: 100%; min-width: 90px; }
+.jog-table tfoot td { background: #f3f6fc; font-weight: 700; color: var(--navy); border-top: 1.5px solid #c9d3e8; }
+.jog-table tr.dim td { color: var(--text-muted); }
+.jog-roll-box { margin: 0 12px 12px; border: 1.5px dashed #b9c4dc; border-radius: 10px; background: #fafbfe; }
+
+/* Checkbox styled as a big outlined toggle card */
+.jog-toggle { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border: 1.5px solid #b9c4dc; border-radius: 10px; cursor: pointer; background: #fff; margin: 0 !important; }
+.jog-toggle:hover { border-color: var(--navy); }
+.jog-toggle.on { border-color: var(--navy); background: #eef3fc; }
+.jog-toggle input[type=checkbox] { width: 22px; height: 22px; margin: 2px 0 0; padding: 0; flex: 0 0 22px; accent-color: var(--navy); cursor: pointer; }
+.jog-toggle .t { font-size: 16px; font-weight: 700; color: var(--navy); }
+.jog-toggle .d { font-size: 13px; font-weight: 400; color: var(--text-muted); margin-top: 2px; line-height: 1.45; }
+
+/* Sticky stock-effect / action bar */
+.jog-foot { position: sticky; bottom: -20px; margin: 0 -24px -20px; padding: 14px 24px; background: #fff; border-top: 2px solid var(--navy); box-shadow: 0 -6px 16px rgba(15, 35, 82, .10); z-index: 5; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.jog-foot .eff { flex: 1; min-width: 280px; }
+.jog-foot .eff .k { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.jog-foot .eff .v { font-size: 16px; color: var(--text-main); line-height: 1.4; }
+.jog-foot .eff .v b { color: var(--navy); }
+.jog-foot .tot { text-align: right; font-variant-numeric: tabular-nums; }
+.jog-foot .tot .k { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.jog-foot .tot .v { font-size: 22px; font-weight: 700; color: var(--navy); }
+
+/* Detail page */
+.jog-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px 28px; }
+.jog-kv .k { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); margin-bottom: 3px; }
+.jog-kv .v { font-size: 17px; font-weight: 600; color: var(--text-main); }
+.jog-stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.jog-stat { background: #fff; border: 1.5px solid #c9d3e8; border-left: 5px solid var(--navy); border-radius: 10px; padding: 12px 16px; }
+.jog-stat .k { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); }
+.jog-stat .v { font-size: 24px; font-weight: 700; color: var(--navy); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.jog-stat.green { border-left-color: #16a34a; } .jog-stat.green .v { color: #15803d; }
+.jog-stat.amber { border-left-color: #d97706; } .jog-stat.amber .v { color: #b45309; }
+.jog-effect { background: #eef3fc; border: 1.5px solid #c9d3e8; border-radius: 10px; padding: 14px 18px; font-size: 15px; line-height: 1.6; }
+.jog-effect b { color: var(--navy); }

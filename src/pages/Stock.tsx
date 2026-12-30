@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
-import { Plus, Pencil, Trash2, TrendingUp, TrendingDown, Package, Download, Scale } from '../icons'
+import { Plus, Pencil, Trash2, Package, Download, Scale } from '../icons'
 import { SearchableSelect } from '../components/ui/SearchableSelect'
 import { stockApi, type StockEntry, type StockBalanceSummary, type CreateStockEntryRequest } from '../api/stock'
 import { type FabricRoll, type RollEntry, fabricRollsApi } from '../api/fabricRolls'
 import { fabricsApi, type Fabric } from '../api/fabrics'
 import { accessoriesApi, type Accessory } from '../api/accessories'
-import { Modal, FormError, FormActions, SummaryCard, statusBadge, today, SortableTh, StockAlertBanner, PresetOrCustomSelect } from '../components/ui'
+import { Modal, FormError, FormActions, statusBadge, today, SortableTh, StockAlertBanner, PresetOrCustomSelect } from '../components/ui'
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 import { shortUnit, unitWord, UOM_PRESETS } from '../utils/units'
 import { useAuth } from '../context/AuthContext'
 import { exportStockSummary } from '../utils/exportStockSummary'
+import { StockStatementDrawer } from '../components/StockStatementDrawer'
+import './stock.css'
 
 const ITEM_TYPES = ['FABRIC', 'ACCESSORY'] as const
 const VIEWS = ['balance', 'entries'] as const
@@ -198,6 +200,16 @@ export default function Stock() {
   const [adjustSaving, setAdjustSaving] = useState(false)
   const [adjustError, setAdjustError] = useState('')
 
+  // Item statement drawer + accessory godown-count adjustment
+  const [statementItem, setStatementItem] = useState<StockBalanceSummary | null>(null)
+  const [showAccAdjust, setShowAccAdjust] = useState(false)
+  const [accAdjId, setAccAdjId] = useState('')
+  const [accAdjQty, setAccAdjQty] = useState('')
+  const [accAdjDate, setAccAdjDate] = useState(today())
+  const [accAdjReason, setAccAdjReason] = useState('')
+  const [accAdjSaving, setAccAdjSaving] = useState(false)
+  const [accAdjError, setAccAdjError] = useState('')
+
   const isFabric = itemType === 'FABRIC'
   const unitOf = (referenceId: string) =>
     isFabric
@@ -292,6 +304,28 @@ export default function Stock() {
     setAdjustError('')
     setShowAdjust(true)
     if (selectedItemId) loadAdjustRolls(selectedItemId)
+  }
+
+  const openAccAdjust = () => {
+    setAccAdjId(selectedItemId || ''); setAccAdjQty(''); setAccAdjDate(today()); setAccAdjReason(''); setAccAdjError('')
+    setShowAccAdjust(true)
+  }
+  const accAdjSystem = balances.find(b => b.referenceId === accAdjId)?.balance ?? 0
+  const accAdjDelta = accAdjQty === '' ? 0 : Number(accAdjQty) - accAdjSystem
+  const saveAccAdjust = async () => {
+    if (!accAdjId) { setAccAdjError('Select an accessory'); return }
+    if (accAdjQty === '' || Number.isNaN(Number(accAdjQty)) || Number(accAdjQty) < 0) { setAccAdjError('Enter the counted quantity (0 or more)'); return }
+    if (!accAdjReason.trim()) { setAccAdjError('Reason is required (e.g. godown recount)'); return }
+    if (Math.abs(accAdjDelta) < 0.0005) { setAccAdjError('Counted quantity equals the system stock - nothing to adjust'); return }
+    setAccAdjSaving(true); setAccAdjError('')
+    try {
+      await stockApi.createAccessoryAdjustment({ accessoryId: accAdjId, countedQuantity: Number(accAdjQty), adjustmentDate: accAdjDate, reason: accAdjReason.trim() })
+      setShowAccAdjust(false)
+      loadBalances()
+    } catch (e: any) {
+      if (isForbiddenError(e)) setAccAdjError(PERMISSION_DENIED_MSG)
+      else setAccAdjError(e?.response?.data?.message ?? e.message ?? 'Adjustment failed')
+    } finally { setAccAdjSaving(false) }
   }
 
   const closeAdjust = () => {
@@ -471,22 +505,20 @@ export default function Stock() {
   const selectedItem = selectedItemId ? balances.find(b => b.referenceId === selectedItemId) : null
 
   return (
-    <div className="page">
+    <div className="page stk">
       {dialog}
       <div className="page-header">
         <div>
           <div className="page-title">Stock Inventory</div>
-          <div className="page-subtitle">Live balance across all movements</div>
+          <div className="page-subtitle">Live balance across all movements. Click any item to see exactly which DC, GRN or order took or added stock.</div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button className="btn btn-secondary" onClick={exportExcel} disabled={exporting}>
             <Download size={16} />{exporting ? 'Exporting…' : 'Export Excel'}
           </button>
-          {isFabric && (
-            <button className="btn btn-secondary" onClick={openAdjust}>
-              <Scale size={16} />Adjust Stock
-            </button>
-          )}
+          <button className="btn btn-secondary" onClick={isFabric ? openAdjust : openAccAdjust}>
+            <Scale size={16} />Adjust Stock
+          </button>
           <button className="btn btn-primary" onClick={openCreate}><Plus size={16} />Add Opening Stock</button>
         </div>
       </div>
@@ -559,14 +591,31 @@ export default function Stock() {
         </span>
       </div>
 
-      {/* ── Selected-item summary cards ── */}
-      {view === 'balance' && selectedItem && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 20 }}>
-          <SummaryCard icon={<TrendingUp size={20} />}   label="Total Received IN"  value={`${selectedItem.totalIn.toLocaleString()} ${shortUnit(unitOf(selectedItem.referenceId))}`}  color="var(--navy)" />
-          <SummaryCard icon={<TrendingDown size={20} />} label="Total Consumed OUT" value={`${selectedItem.totalOut.toLocaleString()} ${shortUnit(unitOf(selectedItem.referenceId))}`} color="#b91c1c" />
-          <SummaryCard icon={<Package size={20} />}      label="Current Balance"    value={`${selectedItem.balance.toLocaleString()} ${shortUnit(unitOf(selectedItem.referenceId))}`}  color="#16a34a" />
-        </div>
-      )}
+      {/* ── Summary cards ── */}
+      {view === 'balance' && !balLoading && (() => {
+        const mismatch = isFabric ? balances.filter(b => Math.abs(b.drift ?? 0) > 0.005).length : 0
+        const reservedItems = balances.filter(b => (b.reserved ?? 0) > 0.0005).length
+        const unitTxt = selectedItem ? shortUnit(unitOf(selectedItem.referenceId)) : ''
+        return (
+          <div className="stk-cards">
+            {selectedItem ? (
+              <>
+                <div className="stk-card navy"><div className="k">Total received IN</div><div className="v">{selectedItem.totalIn.toLocaleString()}</div><div className="s">{unitTxt}</div></div>
+                <div className="stk-card red"><div className="k">Total issued OUT</div><div className="v">{selectedItem.totalOut.toLocaleString()}</div><div className="s">{unitTxt}</div></div>
+                <div className="stk-card green"><div className="k">Current balance</div><div className="v">{selectedItem.balance.toLocaleString()}</div><div className="s">{unitTxt}</div></div>
+                <div className="stk-card amber"><div className="k">Available for new DCs</div><div className="v">{(selectedItem.available ?? selectedItem.balance).toLocaleString()}</div><div className="s">{(selectedItem.reserved ?? 0) > 0 ? `${selectedItem.reserved!.toLocaleString()} ${unitTxt} reserved by drafts` : 'nothing reserved'}</div></div>
+              </>
+            ) : (
+              <>
+                <div className="stk-card navy"><div className="k">Items in stock</div><div className="v">{balances.filter(b => b.balance > 0).length}</div><div className="s">of {balances.length} tracked</div></div>
+                <div className="stk-card red"><div className="k">Below minimum</div><div className="v">{belowMin.length}</div><div className="s">need reorder</div></div>
+                <div className="stk-card amber"><div className="k">With draft reservations</div><div className="v">{reservedItems}</div><div className="s">stock promised to draft DCs</div></div>
+                {isFabric && <div className={`stk-card ${mismatch ? 'red' : 'green'}`}><div className="k">Ledger vs rolls</div><div className="v">{mismatch ? `${mismatch} mismatch` : 'All match'}</div><div className="s">{mismatch ? 'adjust to godown count' : 'rolls agree with ledger'}</div></div>}
+              </>
+            )}
+          </div>
+        )
+      })()}
 
       {/* ── CREATE FORM MODAL ── */}
       {showForm && (
@@ -789,76 +838,81 @@ export default function Stock() {
         <div className="card">
           <div className="card-header">
             <h2>Current {isFabric ? 'Fabric' : 'Accessory'} Stock Levels</h2>
-            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{filteredBalances.length} item{filteredBalances.length !== 1 ? 's' : ''}</span>
+            <span style={{ fontSize: 15, color: 'var(--text-muted)' }}>{filteredBalances.length} item{filteredBalances.length !== 1 ? 's' : ''}</span>
           </div>
           {balLoading ? <div className="loading">Loading…</div> : (
+            <div style={{ overflowX: 'auto' }}>
             <table>
               <thead>
                 <tr>
                   <th>Item</th>
-                  {isFabric && <th style={{ textAlign: 'right' }}>Rolls</th>}
-                  <th style={{ textAlign: 'right' }}>Total IN</th>
-                  <th style={{ textAlign: 'right' }}>Total OUT</th>
-                  <th style={{ textAlign: 'right' }}>Current Balance</th>
+                  {isFabric && <th className="stk-num">Rolls</th>}
+                  <th className="stk-num">Total IN</th>
+                  <th className="stk-num">Total OUT</th>
+                  <th className="stk-num">Balance</th>
+                  <th className="stk-num" title="Promised to draft DCs, not yet taken out of stock">Reserved</th>
+                  <th className="stk-num" title="Balance minus reserved: what a new DC can still take">Available</th>
                   <th style={{ textAlign: 'center' }}>Level</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredBalances.length === 0 ? (
-                  <tr><td colSpan={isFabric ? 6 : 5}><div className="empty-state">{balances.length === 0 ? 'No stock movements recorded yet.' : 'No items match the current filter.'}</div></td></tr>
+                  <tr><td colSpan={isFabric ? 8 : 7}><div className="empty-state">{balances.length === 0 ? 'No stock movements recorded yet.' : 'No items match the current filter.'}</div></td></tr>
                 ) : filteredBalances.map(b => {
                   const pct = b.totalIn > 0 ? Math.round((b.balance / b.totalIn) * 100) : 0
                   const barColor = pct > 50 ? '#16a34a' : pct > 20 ? '#d97706' : '#dc2626'
                   const isBelowMin = b.minStockMeters != null && b.balance < b.minStockMeters!
-                  const rowBorderColor = isBelowMin ? '#dc2626' : '#16a34a'
+                  const rowBorderColor = b.balance < 0 ? '#dc2626' : isBelowMin ? '#dc2626' : '#16a34a'
                   const rowUnit = shortUnit(unitOf(b.referenceId))
+                  const reserved = b.reserved ?? 0
+                  const available = b.available ?? b.balance
+                  const drift = b.drift ?? 0
+                  const hasDrift = isFabric && Math.abs(drift) > 0.005
                   return (
-                    <tr key={b.referenceId} style={{ borderLeft: `3px solid ${rowBorderColor}` }}>
-                      <td style={{ fontWeight: 600 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <tr key={b.referenceId} className="stk-row" style={{ borderLeft: `4px solid ${rowBorderColor}` }}
+                      onClick={() => setStatementItem(b)} title="Click to see every movement for this item">
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <div style={{
-                            width: 32, height: 32, borderRadius: 8, flexShrink: 0,
+                            width: 36, height: 36, borderRadius: 8, flexShrink: 0,
                             background: isFabric ? '#eff6ff' : '#f0fdf4',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                           }}>
-                            <Package size={16} color={isFabric ? '#3b82f6' : '#16a34a'} />
+                            <Package size={18} color={isFabric ? '#3b82f6' : '#16a34a'} />
                           </div>
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              <span>{b.referenceName}</span>
-                              {isBelowMin && (
-                                <span style={{
-                                  display: 'inline-flex', alignItems: 'center', gap: 4,
-                                  padding: '2px 8px', borderRadius: 12,
-                                  background: '#fee2e2', color: '#dc2626',
-                                  fontSize: 11, fontWeight: 600,
-                                }}>
-                                  <span style={{ fontSize: 8 }}>●</span> Below Minimum
-                                </span>
-                              )}
+                              <span className="stk-item-name">{b.referenceName}</span>
+                              {isBelowMin && <span className="stk-chip red">● Below minimum</span>}
+                              {b.balance < 0 && <span className="stk-chip red">Negative stock</span>}
+                              {hasDrift && <span className="stk-chip amber" title={`Ledger ${b.balance.toFixed(2)} vs rolls ${(b.rollTotal ?? 0).toFixed(2)}`}>Rolls differ {drift > 0 ? '+' : ''}{drift.toFixed(2)}</span>}
                             </div>
-                            <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 400, marginTop: 1 }}>
-                              {isFabric ? 'Fabric' : 'Accessory'}
-                            </div>
+                            <div className="stk-item-sub">{isFabric ? 'Fabric' : 'Accessory'} · unit {rowUnit}</div>
                           </div>
                         </div>
                       </td>
                       {isFabric && (
-                        <td style={{ textAlign: 'right', color: 'var(--text-muted)', fontSize: 13 }}>
+                        <td className="stk-num" style={{ color: 'var(--text-muted)' }}>
                           {b.rollCount > 0 ? `${b.rollCount} roll${b.rollCount !== 1 ? 's' : ''}` : '—'}
                         </td>
                       )}
-                      <td style={{ textAlign: 'right', color: 'var(--navy)' }}>+{b.totalIn.toLocaleString()} {rowUnit}</td>
-                      <td style={{ textAlign: 'right', color: '#b91c1c' }}>-{b.totalOut.toLocaleString()} {rowUnit}</td>
-                      <td style={{ textAlign: 'right', fontWeight: 700, fontSize: 15, color: isBelowMin ? '#dc2626' : '#16a34a' }}>
+                      <td className="stk-num" style={{ color: 'var(--navy)' }}>+{b.totalIn.toLocaleString()} {rowUnit}</td>
+                      <td className="stk-num" style={{ color: '#b91c1c' }}>-{b.totalOut.toLocaleString()} {rowUnit}</td>
+                      <td className="stk-num" style={{ fontWeight: 700, fontSize: 18, color: isBelowMin || b.balance < 0 ? '#dc2626' : '#16a34a' }}>
                         {b.balance.toLocaleString()} {rowUnit}
+                      </td>
+                      <td className="stk-num" style={{ color: reserved > 0 ? '#b45309' : 'var(--text-light)' }}>
+                        {reserved > 0 ? `${reserved.toLocaleString()} ${rowUnit}` : '—'}
+                      </td>
+                      <td className="stk-num" style={{ fontWeight: 700, color: available < 0 ? '#dc2626' : 'var(--text-main)' }}>
+                        {available.toLocaleString()} {rowUnit}
                       </td>
                       <td style={{ textAlign: 'center' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
-                          <div style={{ width: 80, height: 6, background: 'var(--border)', borderRadius: 3, overflow: 'hidden' }}>
-                            <div style={{ width: `${Math.min(pct, 100)}%`, height: '100%', background: barColor, borderRadius: 3 }} />
+                          <div style={{ width: 80, height: 8, background: 'var(--border)', borderRadius: 4, overflow: 'hidden' }}>
+                            <div style={{ width: `${Math.max(0, Math.min(pct, 100))}%`, height: '100%', background: barColor, borderRadius: 4 }} />
                           </div>
-                          <span style={{ fontSize: 12, color: 'var(--text-muted)', minWidth: 30 }}>{pct}%</span>
+                          <span style={{ fontSize: 14, color: 'var(--text-muted)', minWidth: 36 }}>{pct}%</span>
                         </div>
                       </td>
                     </tr>
@@ -866,8 +920,61 @@ export default function Stock() {
                 })}
               </tbody>
             </table>
+            </div>
           )}
+          <div className="stk-hint">
+            <b>Reserved</b> = quantity already promised to draft DCs (not yet confirmed). <b>Available</b> = Balance − Reserved, the quantity a new DC can still take.
+            {isFabric && <> A yellow <b>Rolls differ</b> tag means the ledger and the physical rolls disagree; use <b>Adjust Stock</b> to match the godown.</>}
+          </div>
         </div>
+      )}
+
+      {statementItem && (
+        <StockStatementDrawer itemType={itemType} summary={statementItem} onClose={() => setStatementItem(null)} />
+      )}
+
+      {/* ── ACCESSORY GODOWN COUNT MODAL ── */}
+      {showAccAdjust && (
+        <Modal title="Adjust Stock — Match Godown Count" onClose={() => setShowAccAdjust(false)}>
+          <FormError message={accAdjError} />
+          <p style={{ margin: '0 0 14px', fontSize: 15, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+            Enter what you actually counted in the godown. The system stock is set to that number and the difference is recorded in the item statement as an adjustment.
+          </p>
+          <div className="form-group">
+            <label>Accessory *</label>
+            <SearchableSelect
+              value={accAdjId}
+              onChange={setAccAdjId}
+              placeholder="Select accessory…"
+              options={accessories.map(a => ({ value: a.id, label: `${a.accessoryCode} — ${a.accessoryName}` }))}
+            />
+          </div>
+          {accAdjId && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 16 }}>
+              <div className="stk-card navy"><div className="k">System stock</div><div className="v">{accAdjSystem.toLocaleString()}</div></div>
+              <div className="stk-card amber"><div className="k">Godown count</div><div className="v">{accAdjQty === '' ? '—' : Number(accAdjQty).toLocaleString()}</div></div>
+              <div className={`stk-card ${accAdjQty === '' || Math.abs(accAdjDelta) < 0.0005 ? 'navy' : accAdjDelta > 0 ? 'green' : 'red'}`}>
+                <div className="k">Difference</div>
+                <div className="v">{accAdjQty === '' ? '—' : `${accAdjDelta > 0 ? '+' : ''}${accAdjDelta.toLocaleString()}`}</div>
+              </div>
+            </div>
+          )}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="form-group">
+              <label>Counted quantity *</label>
+              <input type="number" min="0" step="1" placeholder="Quantity in godown" value={accAdjQty} onChange={e => setAccAdjQty(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label>Date *</label>
+              <input type="date" value={accAdjDate} onChange={e => setAccAdjDate(e.target.value)} />
+            </div>
+          </div>
+          <div className="form-group">
+            <label>Reason *</label>
+            <input type="text" placeholder="e.g. Godown recount after Kaja consumption" value={accAdjReason} onChange={e => setAccAdjReason(e.target.value)} />
+          </div>
+          <FormActions onCancel={() => setShowAccAdjust(false)} onSave={saveAccAdjust} saving={accAdjSaving} saveLabel="Save Adjustment" />
+        </Modal>
       )}
 
       {/* ── STOCK ENTRIES VIEW ── */}

@@ -10,6 +10,7 @@ import { BackButton, InfoRow, DocStat, StatsStrip, StatDivider, statusBadge } fr
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 import { shortUnit, sharedUnitSuffix } from '../utils/units'
+import { StockImpactPanel } from '../components/StockImpactPanel'
 
 /* ── RollPicker — identical to Cutting.tsx, with requiredMeters support ── */
 function RollPicker({
@@ -132,6 +133,7 @@ export default function CuttingDetail() {
     [id]
   )
   const [busy, setBusy] = useState(false)
+  const [stockShort, setStockShort] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [editing, setEditing] = useState(false)
 
@@ -314,7 +316,8 @@ export default function CuttingDetail() {
           {doc.status === 'DRAFT' && !editing && (
             <button
               className="btn btn-primary"
-              disabled={busy}
+              disabled={busy || stockShort}
+              title={stockShort ? 'Not enough fabric stock - see Stock impact below' : undefined}
               onClick={() => showConfirm(
                 'Confirm Cutting Order',
                 'Fabric stock will be deducted. This cannot be undone.',
@@ -368,6 +371,14 @@ export default function CuttingDetail() {
           <DocStat label="Total Fabric Consumed" value={`${totalFabric.toLocaleString()}${fabricTotalSuffix}`} />
         </StatsStrip>
       </div>
+
+      {doc.status === 'DRAFT' && !editing && (
+        <StockImpactPanel
+          itemType="FABRIC"
+          onShortChange={setStockShort}
+          needs={doc.items.map(i => ({ referenceId: i.fabricId, name: i.fabricName, qty: Number(i.fabricConsumed), unit: shortUnit(unitOf(i.fabricId)) }))}
+        />
+      )}
 
       {/* Cutting Lines */}
       <div className="card">

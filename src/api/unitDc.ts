@@ -28,7 +28,7 @@ export interface AccessoryDc {
   deliveryDate: string
   status: string
   sentToPersonName?: string
-  items: { id: string; accessoryName: string; quantity: number; unitOfMeasure: string }[]
+  items: { id: string; accessoryName: string; quantity: number; unitOfMeasure: string; accessoryId?: string }[]
 }
 
 export interface CreateUnitDcRequest {

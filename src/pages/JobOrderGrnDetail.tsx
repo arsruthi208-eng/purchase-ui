@@ -5,13 +5,14 @@ import { jobOrderGrnsApi, type JobOrderGrnDetail as JobOrderGrnDetailType } from
 import { useApiData } from '../hooks/useApiData'
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { useJobOrderGrnConfirm } from '../hooks/useJobOrderGrnConfirm'
-import { BackButton, InfoRow, DocStat, StatsStrip, StatDivider, statusBadge } from '../components/ui'
+import { BackButton, statusBadge } from '../components/ui'
 import { JobOrderGrnFormModal } from '../components/JobOrderGrnFormModal'
 import { JobOrderGrnBillModal } from '../components/JobOrderGrnBillModal'
 import { exportJobOrderGrnDetail } from '../utils/grnExcel'
 import { printJobOrderGrn, downloadJobOrderGrnAsImage } from '../utils/printJobOrderGrn'
 import { formatInr, formatQty } from '../utils/jobOrderCalc'
 import { shortUnit } from '../utils/units'
+import '../components/jobGrn.css'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 
 export default function JobOrderGrnDetail() {
@@ -54,7 +55,7 @@ export default function JobOrderGrnDetail() {
   const m = formatInr
 
   return (
-    <div className="page">
+    <div className="page jog">
       {dialog}
       <div className="page-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -92,149 +93,175 @@ export default function JobOrderGrnDetail() {
         <JobOrderGrnBillModal grn={grn} onClose={() => setBillOpen(false)} onSaved={() => { setBillOpen(false); reload() }} />
       )}
 
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div className="card-header" style={{ borderBottom: '1px solid var(--border)' }}>
-          <h2 style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>Document Summary</h2>
-        </div>
-        <div style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: '1fr 1fr', rowGap: 14, columnGap: 40 }}>
-          <InfoRow label="GRN Number" value={grn.grnNumber} />
-          <InfoRow label="Job Order" value={`${grn.joNumber} (${grn.jobOrderStatus.replace(/_/g, ' ')})`} />
-          <InfoRow label="Received Date" value={grn.receivedDate} />
-          <InfoRow label="Purchase Party" value={grn.purchasePartyName} />
-          <InfoRow label="Vehicle No." value={grn.vehicleNumber ?? '—'} />
-          <InfoRow label="Job Type" value={grn.jobTypeName} />
-          {grn.notes && <div style={{ gridColumn: '1 / -1' }}><InfoRow label="Notes" value={grn.notes} /></div>}
-        </div>
-        <div style={{ padding: '0 20px 12px' }}>
-          <button className="btn btn-sm btn-secondary" onClick={() => navigate(`/job-orders/${grn.jobOrderId}`)}>View Job Order</button>
-        </div>
-        <StatsStrip>
-          <DocStat label="Lines" value={grn.items.length.toString()} />
-          <StatDivider />
-          <DocStat label={grn.producesFabric ? 'Total Metres' : 'Total Received'} value={formatQty(grn.totalQuantity)} />
-          <StatDivider />
-          <DocStat label="Grand Total" value={m(grn.totalAmount)} />
-        </StatsStrip>
+      <div className="jog-stat-row">
+        <div className="jog-stat"><div className="k">Lines</div><div className="v">{grn.items.length}</div></div>
+        <div className="jog-stat green"><div className="k">{grn.producesFabric ? 'Total metres' : 'Total received'}</div><div className="v">{formatQty(grn.totalQuantity)}</div></div>
+        <div className="jog-stat"><div className="k">Grand total</div><div className="v">{m(grn.totalAmount)}</div></div>
+        <div className={`jog-stat ${grn.bill ? 'green' : 'amber'}`}><div className="k">Party bill</div><div className="v" style={{ fontSize: 20 }}>{grn.bill ? `${grn.bill.billNo}` : 'Not entered'}</div></div>
       </div>
 
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div className="card-header" style={{ borderBottom: '1px solid var(--border)' }}>
-          <h2>Party Bill</h2>
-          <button className="btn btn-sm btn-secondary" onClick={() => setBillOpen(true)}>{grn.bill ? 'Edit Bill' : 'Add Bill'}</button>
+      <section className="jog-sec">
+        <div className="jog-sec-head">
+          <span className="jog-sec-no">1</span>
+          <div><div className="jog-sec-title">Receipt details</div><div className="jog-sec-sub">Who sent it back and against which job order</div></div>
+          <button className="btn btn-sm btn-secondary" style={{ marginLeft: 'auto' }} onClick={() => navigate(`/job-orders/${grn.jobOrderId}`)}>View Job Order</button>
         </div>
-        {grn.bill ? (
-          <div style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', rowGap: 14, columnGap: 40 }}>
-            <InfoRow label="Bill No" value={grn.bill.billNo} />
-            <InfoRow label="Bill Date" value={grn.bill.billDate} />
-            <InfoRow label="Particulars" value={grn.bill.particulars ?? '—'} />
-            <InfoRow label="Qty" value={formatQty(grn.bill.qty)} />
-            <InfoRow label="Price" value={m(grn.bill.price)} />
-            <InfoRow label="Amount" value={m(grn.bill.amount)} />
-            <InfoRow label="Others (Ins/Packaging)" value={m(grn.bill.otherCharges)} />
-            <InfoRow label="Taxable" value={m(grn.bill.taxable)} />
-            <InfoRow label="GST" value={m(grn.bill.gst)} />
-            <InfoRow label="R.Off" value={m(grn.bill.roundOff)} />
-            <InfoRow label="Total" value={m(grn.bill.total)} />
+        <div className="jog-sec-body">
+          <div className="jog-kv">
+            <div><div className="k">GRN Number</div><div className="v">{grn.grnNumber}</div></div>
+            <div><div className="k">Job Order</div><div className="v">{grn.joNumber} <span className="jog-chip">{grn.jobOrderStatus.replace(/_/g, ' ')}</span></div></div>
+            <div><div className="k">Received Date</div><div className="v">{grn.receivedDate}</div></div>
+            <div><div className="k">Purchase Party</div><div className="v">{grn.purchasePartyName}</div></div>
+            <div><div className="k">Job Type</div><div className="v">{grn.jobTypeName}</div></div>
+            <div><div className="k">Vehicle No.</div><div className="v">{grn.vehicleNumber ?? '—'}</div></div>
+            {grn.notes && <div style={{ gridColumn: '1 / -1' }}><div className="k">Notes</div><div className="v" style={{ fontWeight: 500 }}>{grn.notes}</div></div>}
           </div>
-        ) : (
-          <div style={{ padding: '14px 20px', fontSize: 13, color: 'var(--text-muted)' }}>
-            No bill entered for this GRN yet. A bill appears in Purchase Outstandings once it is added.
-          </div>
-        )}
-      </div>
+        </div>
+      </section>
 
       {grn.producesFabric && (
-        <div className="card">
-          <div className="card-header"><h2>Fabric Received (Fused)</h2></div>
-          <table>
+        <section className="jog-sec">
+          <div className="jog-sec-head">
+            <span className="jog-sec-no">2</span>
+            <div><div className="jog-sec-title">Fabric received (fused)</div><div className="jog-sec-sub">The new fabric that came back from the party</div></div>
+            <div className="jog-sec-right">{formatQty(grn.totalQuantity)} m</div>
+          </div>
+          <table className="jog-table">
             <thead>
               <tr>
                 <th>Fabric</th><th>Metres entries</th>
-                <th style={{ textAlign: 'right' }}>Total Metres</th><th style={{ textAlign: 'right' }}>Job Rate</th>
-                <th style={{ textAlign: 'right' }}>Amount</th>
+                <th className="r">Total metres</th><th className="r">Job rate</th><th className="r">Amount</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td style={{ fontWeight: 600 }}>{grn.outputFabricCode} — {grn.outputFabricName}</td>
+                <td style={{ fontWeight: 700 }}>{grn.outputFabricCode} — {grn.outputFabricName}</td>
                 <td>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {(grn.outputMeters ?? []).map((mt, i) => (
-                      <span key={i} style={{ padding: '2px 8px', borderRadius: 6, border: '1px solid var(--border)', background: '#f8fafc', color: 'var(--text-muted)' }}>
-                        {formatQty(mt)} m
-                      </span>
+                      <span key={i} className="jog-chip" style={{ background: '#f3f6fc', border: '1px solid #c9d3e8' }}>{formatQty(mt)} m</span>
                     ))}
                   </div>
                 </td>
-                <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatQty(grn.totalQuantity)}</td>
-                <td style={{ textAlign: 'right' }}>{m(grn.outputRate ?? 0)}</td>
-                <td style={{ textAlign: 'right', fontWeight: 600 }}>{m(grn.totalAmount)}</td>
+                <td className="r" style={{ fontWeight: 700 }}>{formatQty(grn.totalQuantity)}</td>
+                <td className="r">{m(grn.outputRate ?? 0)}</td>
+                <td className="r" style={{ fontWeight: 700 }}>{m(grn.totalAmount)}</td>
               </tr>
             </tbody>
           </table>
-          <div style={{ padding: '10px 20px', fontSize: 12, color: 'var(--text-muted)' }}>
-            {grn.status === 'CONFIRMED'
-              ? 'Added to stock as new rolls of this fabric.'
-              : 'Will be added to stock as new rolls of this fabric when the GRN is confirmed.'}
-            {grn.jobComplete && ' Confirming also consumes the fabrics that were sent and completes the job order.'}
-          </div>
-        </div>
+        </section>
       )}
 
-      {!grn.producesFabric && <div className="card">
-        <div className="card-header"><h2>Received Lines</h2></div>
-        <table>
-          <thead>
-            <tr>
-              <th style={{ width: 44 }}>#</th><th>Description</th><th>Unit</th>
-              <th style={{ textAlign: 'right' }}>Ordered</th><th style={{ textAlign: 'right' }}>Earlier Received</th>
-              <th style={{ textAlign: 'right' }}>Received</th><th style={{ textAlign: 'right' }}>Unit Price</th>
-              <th style={{ textAlign: 'right' }}>Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {grn.items.map((i, idx) => (
-              <Fragment key={i.id}>
-              <tr>
-                <td>{idx + 1}</td>
-                <td style={{ fontWeight: 600 }}>
-                  {i.description}
-                  {i.overReceived && <span style={{ marginLeft: 8, fontSize: 11, color: '#b45309', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '1px 8px' }}>Over balance</span>}
-                </td>
-                <td>{shortUnit(i.unitOfMeasure) || i.unitOfMeasure}</td>
-                <td style={{ textAlign: 'right' }}>{formatQty(i.orderedQuantity)}</td>
-                <td style={{ textAlign: 'right' }}>{formatQty(i.previouslyReceived)}</td>
-                <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatQty(i.receivedQuantity)}</td>
-                <td style={{ textAlign: 'right' }}>{m(i.unitPrice)}</td>
-                <td style={{ textAlign: 'right', fontWeight: 600 }}>{m(i.amount)}</td>
-              </tr>
-              {i.rolls && i.rolls.length > 0 && (
+      {!grn.producesFabric && (
+        <section className="jog-sec">
+          <div className="jog-sec-head">
+            <span className="jog-sec-no">2</span>
+            <div><div className="jog-sec-title">Received lines</div><div className="jog-sec-sub">What came back against each line of the job order</div></div>
+            <div className="jog-sec-right">{m(grn.totalAmount)}</div>
+          </div>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="jog-table">
+              <thead>
                 <tr>
-                  <td />
-                  <td colSpan={7} style={{ paddingTop: 0 }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
-                      {i.rolls.map(r => (
-                        <span key={r.rollId} style={{ padding: '2px 8px', borderRadius: 6, border: '1px solid var(--border)', background: '#f8fafc', color: 'var(--text-muted)' }}>
-                          Roll #{r.rollNumber}: sent {formatQty(r.sentMeters)} m · returned {formatQty(r.returnedMeters)} m
-                        </span>
-                      ))}
-                    </div>
-                  </td>
+                  <th style={{ width: 44 }}>#</th><th>Description</th><th>Unit</th>
+                  <th className="r">Ordered</th><th className="r">Earlier received</th>
+                  <th className="r">Received</th><th className="r">Unit price</th><th className="r">Amount</th>
                 </tr>
-              )}
-              </Fragment>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr style={{ fontWeight: 700, background: '#f8fafc' }}>
-              <td colSpan={5} style={{ textAlign: 'right' }}>Total</td>
-              <td style={{ textAlign: 'right' }}>{formatQty(grn.totalQuantity)}</td>
-              <td />
-              <td style={{ textAlign: 'right' }}>{m(grn.totalAmount)}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>}
+              </thead>
+              <tbody>
+                {grn.items.map((i, idx) => (
+                  <Fragment key={i.id}>
+                    <tr>
+                      <td>{idx + 1}</td>
+                      <td style={{ fontWeight: 600 }}>
+                        {i.description}
+                        {i.overReceived && <span style={{ marginLeft: 8, fontSize: 13, color: '#b45309', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '1px 10px' }}>Over balance</span>}
+                      </td>
+                      <td>{shortUnit(i.unitOfMeasure) || i.unitOfMeasure}</td>
+                      <td className="r">{formatQty(i.orderedQuantity)}</td>
+                      <td className="r">{formatQty(i.previouslyReceived)}</td>
+                      <td className="r" style={{ fontWeight: 700 }}>{formatQty(i.receivedQuantity)}</td>
+                      <td className="r">{m(i.unitPrice)}</td>
+                      <td className="r" style={{ fontWeight: 700 }}>{m(i.amount)}</td>
+                    </tr>
+                    {i.rolls && i.rolls.length > 0 && (
+                      <tr>
+                        <td />
+                        <td colSpan={7} style={{ paddingTop: 0 }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                            {i.rolls.map(r => (
+                              <span key={r.rollId} className="jog-chip" style={{ background: '#f3f6fc', border: '1px solid #c9d3e8', color: 'var(--text-main)' }}>
+                                Roll #{r.rollNumber}: sent {formatQty(r.sentMeters)} m · returned {formatQty(r.returnedMeters)} m
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr><td colSpan={5} className="r">Total</td><td className="r">{formatQty(grn.totalQuantity)}</td><td /><td className="r">{m(grn.totalAmount)}</td></tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <section className="jog-sec">
+        <div className="jog-sec-head">
+          <span className="jog-sec-no">3</span>
+          <div><div className="jog-sec-title">Stock effect</div><div className="jog-sec-sub">What this GRN does to your stock</div></div>
+          <span className={`jog-chip ${grn.status === 'CONFIRMED' ? '' : ''}`} style={{ marginLeft: 'auto', background: grn.status === 'CONFIRMED' ? '#dcfce7' : '#fef3c7', color: grn.status === 'CONFIRMED' ? '#166534' : '#92400e' }}>
+            {grn.status === 'CONFIRMED' ? 'Applied to stock' : 'Not applied yet (draft)'}
+          </span>
+        </div>
+        <div className="jog-sec-body">
+          <div className="jog-effect">
+            {grn.producesFabric ? (
+              <>
+                <b>{formatQty(grn.totalQuantity)} m</b> of <b>{grn.outputFabricName}</b> {grn.status === 'CONFIRMED' ? 'was added to stock as 1 roll' : 'will be added to stock as 1 roll when this GRN is confirmed'}.
+                <br />
+                {grn.jobComplete
+                  ? 'Confirming also consumes the fabrics that were sent and completes the job order.'
+                  : 'The fabrics sent stay with the party until the job is marked complete.'}
+              </>
+            ) : (
+              <>
+                <b>{formatQty(grn.totalQuantity)}</b> {grn.status === 'CONFIRMED' ? 'was received' : 'will be received when this GRN is confirmed'} against {grn.joNumber}. Fabric rolls that come back return to stock with their original roll numbers.
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="jog-sec">
+        <div className="jog-sec-head">
+          <span className="jog-sec-no">4</span>
+          <div><div className="jog-sec-title">Party bill</div><div className="jog-sec-sub">A bill appears in Purchase Outstandings once it is added</div></div>
+          <button className="btn btn-sm btn-secondary" style={{ marginLeft: 'auto' }} onClick={() => setBillOpen(true)}>{grn.bill ? 'Edit Bill' : 'Add Bill'}</button>
+        </div>
+        <div className="jog-sec-body">
+          {grn.bill ? (
+            <div className="jog-kv">
+              <div><div className="k">Bill No</div><div className="v">{grn.bill.billNo}</div></div>
+              <div><div className="k">Bill Date</div><div className="v">{grn.bill.billDate}</div></div>
+              <div><div className="k">Particulars</div><div className="v">{grn.bill.particulars ?? '—'}</div></div>
+              <div><div className="k">Qty</div><div className="v">{formatQty(grn.bill.qty)}</div></div>
+              <div><div className="k">Price</div><div className="v">{m(grn.bill.price)}</div></div>
+              <div><div className="k">Amount</div><div className="v">{m(grn.bill.amount)}</div></div>
+              <div><div className="k">Others (Ins/Packaging)</div><div className="v">{m(grn.bill.otherCharges)}</div></div>
+              <div><div className="k">Taxable</div><div className="v">{m(grn.bill.taxable)}</div></div>
+              <div><div className="k">GST</div><div className="v">{m(grn.bill.gst)}</div></div>
+              <div><div className="k">R.Off</div><div className="v">{m(grn.bill.roundOff)}</div></div>
+              <div><div className="k">Total</div><div className="v" style={{ color: 'var(--navy)' }}>{m(grn.bill.total)}</div></div>
+            </div>
+          ) : (
+            <div style={{ fontSize: 15, color: 'var(--text-muted)' }}>No bill entered for this GRN yet.</div>
+          )}
+        </div>
+      </section>
     </div>
   )
 }
