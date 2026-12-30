@@ -3,13 +3,11 @@ import { Plus, Pencil, Trash2 } from '../icons'
 import { SearchableSelect } from '../components/ui/SearchableSelect'
 import { accessoriesApi, accessoryTypesApi, type Accessory, type AccessoryType, type CreateAccessoryRequest } from '../api/accessories'
 import { purchasePartiesApi, type PurchaseParty } from '../api/purchaseParties'
-import { Modal, FormError, FormActions, statusBadge, LoadError, FilterBar } from '../components/ui'
+import { Modal, FormError, FormActions, statusBadge, LoadError, FilterBar, PresetOrCustomSelect } from '../components/ui'
 import { useAlertDialog } from '../hooks/useAlertDialog'
 import { isForbiddenError, PERMISSION_DENIED_MSG } from '../utils/permissions'
 import { useAuth } from '../context/AuthContext'
-import { shortUnit } from '../utils/units'
-
-const UOMS = ['PCS', 'METER', 'KG', 'CONE'] as const
+import { shortUnit, UOM_PRESETS } from '../utils/units'
 
 const empty: CreateAccessoryRequest = {
   accessoryName: '', typeId: '', unitOfMeasure: 'PCS', partyId: '', minStock: undefined,
@@ -48,6 +46,8 @@ export default function Accessories() {
   useEffect(load, [])
 
   const categories = Array.from(new Set(items.map(a => a.categoryName).filter(Boolean))).sort()
+  // Presets + any units already saved on accessories (so custom units stay filterable)
+  const uomOptions = Array.from(new Set([...UOM_PRESETS, ...items.map(a => a.unitOfMeasure).filter(Boolean)])).sort()
 
   const filtered = items.filter(a => {
     const matchSearch = !search ||
@@ -84,7 +84,8 @@ export default function Accessories() {
   }
 
   const save = async () => {
-    if (!form.accessoryName.trim() || !form.typeId || !form.unitOfMeasure) {
+    const uom = form.unitOfMeasure.trim().toUpperCase()
+    if (!form.accessoryName.trim() || !form.typeId || !uom) {
       setError('Name, type, and unit of measure are required'); return
     }
     setSaving(true); setError('')
@@ -92,12 +93,12 @@ export default function Accessories() {
       const payload = {
         accessoryName: form.accessoryName,
         typeId: form.typeId,
-        unitOfMeasure: form.unitOfMeasure,
+        unitOfMeasure: uom,
         partyId: form.partyId || undefined,
         minStock: form.minStock ?? null,
       }
       if (editing) await accessoriesApi.update(editing.id, payload)
-      else await accessoriesApi.create({ ...form, partyId: form.partyId || undefined, minStock: form.minStock ?? null })
+      else await accessoriesApi.create({ ...form, unitOfMeasure: uom, partyId: form.partyId || undefined, minStock: form.minStock ?? null })
       setShowForm(false); load()
     } catch (e: any) {
       if (isForbiddenError(e)) showError('Access Denied', PERMISSION_DENIED_MSG)
@@ -142,9 +143,16 @@ export default function Accessories() {
           </div>
           <div className="form-group">
             <label>Unit of Measure *</label>
-            <select value={form.unitOfMeasure} onChange={e => setForm(p => ({ ...p, unitOfMeasure: e.target.value }))}>
-              {UOMS.map(u => <option key={u} value={u}>{u}</option>)}
-            </select>
+            <PresetOrCustomSelect
+              value={form.unitOfMeasure ?? ''}
+              onChange={v => setForm(p => ({ ...p, unitOfMeasure: v }))}
+              presets={[...UOM_PRESETS]}
+              placeholder="Unit"
+              customLabel="Enter custom unit…"
+              customPlaceholder="e.g. MTR, DOZEN"
+              maxLength={20}
+              transform={v => v.toUpperCase()}
+            />
           </div>
           <div className="form-group">
             <label>Minimum limit ({shortUnit(form.unitOfMeasure)}) <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}>— low-stock warning threshold</span></label>
@@ -176,7 +184,7 @@ export default function Accessories() {
             { label: 'Category', options: categories.map(c => ({ value: c, label: c })), value: categoryFilter, onChange: setCategoryFilter, allLabel: 'All categories' },
             { label: 'Type', options: types.map(t => ({ value: t.id, label: t.typeName })), value: typeFilter, onChange: setTypeFilter, allLabel: 'All types' },
             { label: 'Party', options: parties.map(p => ({ value: p.id, label: p.partyName })), value: partyFilter, onChange: setPartyFilter, allLabel: 'All parties' },
-            { label: 'UOM', options: [...UOMS].map(u => ({ value: u, label: u })), value: uomFilter, onChange: setUomFilter, allLabel: 'All UOM' },
+            { label: 'UOM', options: uomOptions.map(u => ({ value: u, label: u })), value: uomFilter, onChange: setUomFilter, allLabel: 'All UOM' },
             { label: 'Status', options: [{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }], value: statusFilter, onChange: setStatusFilter, allLabel: 'All statuses' },
           ]}
           search={{ placeholder: 'Name, code, type, party…', value: search, onChange: setSearch }}
