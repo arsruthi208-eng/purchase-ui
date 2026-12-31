@@ -809,3 +809,162 @@ export async function printStageGrn(doc: StageGrn): Promise<void> {
 export async function downloadStageGrnAsImage(doc: StageGrn): Promise<void> {
   await downloadAsImage(doc.grnNumber, await buildStageGrnHtml(doc))
 }
+
+// ─── Dispatch DC ─────────────────────────────────────────────────────────────
+
+interface DispatchDocForPrint {
+  dispatchNumber: string
+  schoolName: string
+  dispatchDate: string
+  deliveryMode: string
+  vehicleNumber?: string
+  driverName?: string
+  lrNumber?: string
+  parcelService?: string
+  bundleCount?: number
+  deliveryAddress?: string
+  status: string
+  items: { styleName: string; schoolOrderNumber?: string; gender: string; standard: string; quantity: number }[]
+}
+
+async function buildDispatchDcHtml(doc: DispatchDocForPrint): Promise<string> {
+  const logo = await getLogoDataUrl()
+  const totalQty = doc.items.reduce((s, i) => s + i.quantity, 0)
+
+  const isParcel = doc.deliveryMode === 'PARCEL'
+  const deliveryLine = isParcel
+    ? `LR No: ${esc(doc.lrNumber)} · Service: ${esc(doc.parcelService)}`
+    : `Vehicle: ${esc(doc.vehicleNumber)} · Driver: ${esc(doc.driverName)}`
+
+  const summaryFields: { label: string; value: string }[] = [
+    { label: 'Dispatch No',    value: esc(doc.dispatchNumber) },
+    { label: 'Dispatch Date',  value: fmtDate(doc.dispatchDate) },
+    { label: 'School',         value: esc(doc.schoolName) },
+    { label: 'Delivery Mode',  value: isParcel ? 'Parcel / Courier' : 'Direct Delivery' },
+    { label: isParcel ? 'Parcel Details' : 'Vehicle / Driver', value: deliveryLine },
+    { label: 'Status',         value: esc(doc.status) },
+  ]
+  if (doc.bundleCount != null) summaryFields.push({ label: 'No. of Bundles', value: String(doc.bundleCount) })
+  if (doc.deliveryAddress) summaryFields.push({ label: 'Delivery Address', value: esc(doc.deliveryAddress) })
+
+  const itemRows = doc.items.map((item, i) => `
+    <tr>
+      <td class="ctr">${i + 1}</td>
+      <td>${esc(item.styleName)}</td>
+      <td class="ctr">${esc(item.schoolOrderNumber ?? '—')}</td>
+      <td class="ctr">${esc(item.gender)}</td>
+      <td class="ctr">${esc(item.standard)}</td>
+      <td class="num">${item.quantity.toLocaleString()}</td>
+    </tr>`).join('')
+
+  const bodyHtml = `
+    <div class="section-title">Dispatch Items</div>
+    <table>
+      <thead><tr>
+        <th class="ctr" style="width:32px">#</th>
+        <th>Style</th><th class="ctr">School Order</th><th class="ctr">Gender</th>
+        <th class="ctr">Standard</th><th class="num">Qty</th>
+      </tr></thead>
+      <tbody>${itemRows}</tbody>
+      <tfoot><tr>
+        <td colspan="5" class="num">TOTAL PIECES</td>
+        <td class="num">${totalQty.toLocaleString()}</td>
+      </tr></tfoot>
+    </table>`
+
+  return buildHtml({
+    title: `${doc.dispatchNumber} Dispatch DC`,
+    dcType: 'DISPATCH DC',
+    dcNumber: doc.dispatchNumber,
+    logoDataUrl: logo,
+    summaryFields,
+    statsHtml: statHtml('Total Pieces', String(totalQty)) +
+               (doc.bundleCount != null ? statHtml('Bundles', String(doc.bundleCount)) : ''),
+    bodyHtml,
+  })
+}
+
+export async function printDispatchDc(doc: DispatchDocForPrint): Promise<void> {
+  openPrint(await buildDispatchDcHtml(doc))
+}
+
+export async function downloadDispatchDcAsImage(doc: DispatchDocForPrint): Promise<void> {
+  await downloadAsImage(doc.dispatchNumber, await buildDispatchDcHtml(doc))
+}
+
+// ─── Packing DC ──────────────────────────────────────────────────────────────
+
+interface PackingDocForPrint {
+  packingNumber: string
+  schoolName: string
+  packingDate: string
+  status: string
+  schoolOrderNumber?: string
+  orderListLabel?: string
+  manualOrderRef?: string
+  items: { styleName: string; gender: string; standard: string; orderedQuantity?: number; quantity: number; balanceQuantity?: number }[]
+}
+
+async function buildPackingDcHtml(doc: PackingDocForPrint): Promise<string> {
+  const logo = await getLogoDataUrl()
+  const totalPacked = doc.items.reduce((s, i) => s + i.quantity, 0)
+  const hasOrderData = doc.items.some(i => i.orderedQuantity != null)
+
+  const summaryFields: { label: string; value: string }[] = [
+    { label: 'Packing No',   value: esc(doc.packingNumber) },
+    { label: 'Packing Date', value: fmtDate(doc.packingDate) },
+    { label: 'School',       value: esc(doc.schoolName) },
+    { label: 'Status',       value: doc.status === 'OPEN_FOR_PACKING' ? 'Open for Packing' : esc(doc.status) },
+  ]
+  if (doc.schoolOrderNumber) summaryFields.push({ label: 'School Order', value: esc(doc.schoolOrderNumber) })
+  if (doc.orderListLabel)    summaryFields.push({ label: 'Order List',   value: esc(doc.orderListLabel) })
+  if (doc.manualOrderRef)    summaryFields.push({ label: 'Manual Ref',   value: esc(doc.manualOrderRef) })
+
+  const itemRows = doc.items.map((item, i) => `
+    <tr>
+      <td class="ctr">${i + 1}</td>
+      <td>${esc(item.styleName)}</td>
+      <td class="ctr">${esc(item.gender)}</td>
+      <td class="ctr">${esc(item.standard)}</td>
+      ${hasOrderData ? `<td class="num">${item.orderedQuantity ?? '—'}</td>` : ''}
+      <td class="num">${item.quantity.toLocaleString()}</td>
+      ${hasOrderData ? `<td class="num">${item.balanceQuantity ?? '—'}</td>` : ''}
+    </tr>`).join('')
+
+  const headerCols = hasOrderData
+    ? '<th class="ctr" style="width:32px">#</th><th>Style</th><th class="ctr">Gender</th><th class="ctr">Standard</th><th class="num">Ordered</th><th class="num">Packed</th><th class="num">Balance</th>'
+    : '<th class="ctr" style="width:32px">#</th><th>Style</th><th class="ctr">Gender</th><th class="ctr">Standard</th><th class="num">Packed</th>'
+  const footerColspan = hasOrderData ? 4 : 3
+
+  const bodyHtml = `
+    <div class="section-title">Packing Items</div>
+    <table>
+      <thead><tr>${headerCols}</tr></thead>
+      <tbody>${itemRows}</tbody>
+      <tfoot><tr>
+        <td colspan="${footerColspan}" class="num">TOTAL PACKED</td>
+        ${hasOrderData ? `<td class="num">${doc.items.reduce((s, i) => s + (i.orderedQuantity ?? 0), 0).toLocaleString()}</td>` : ''}
+        <td class="num">${totalPacked.toLocaleString()}</td>
+        ${hasOrderData ? `<td class="num">${doc.items.reduce((s, i) => s + (i.balanceQuantity ?? 0), 0).toLocaleString()}</td>` : ''}
+      </tr></tfoot>
+    </table>`
+
+  return buildHtml({
+    title: `${doc.packingNumber} Packing DC`,
+    dcType: 'PACKING DC',
+    dcNumber: doc.packingNumber,
+    logoDataUrl: logo,
+    summaryFields,
+    statsHtml: statHtml('Packed', String(totalPacked)) +
+               (hasOrderData ? statHtml('Balance', String(doc.items.reduce((s, i) => s + (i.balanceQuantity ?? 0), 0))) : ''),
+    bodyHtml,
+  })
+}
+
+export async function printPackingDc(doc: PackingDocForPrint): Promise<void> {
+  openPrint(await buildPackingDcHtml(doc))
+}
+
+export async function downloadPackingDcAsImage(doc: PackingDocForPrint): Promise<void> {
+  await downloadAsImage(doc.packingNumber, await buildPackingDcHtml(doc))
+}
