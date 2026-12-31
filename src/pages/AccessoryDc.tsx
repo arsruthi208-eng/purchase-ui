@@ -32,9 +32,10 @@ export default function AccessoryDcPage() {
   const { data: accessories }  = useApiList<Accessory>(() => accessoriesApi.list())
   const { data: schoolOrders } = useApiList<SchoolOrderSummary>(() => schoolOrdersApi.list())
 
-  /** Sales orders that already have a confirmed Accessory DC (decided by the server) */
+  /** Sales orders that already have a confirmed Accessory DC (decided by the server) — shown in the list, marked */
   const usedOrders = useUsedDcSources('ACCESSORY')
-  const confirmedOrders = schoolOrders.filter(o => o.status === 'CONFIRMED' && !usedOrders.usedIds.has(o.id))
+  // Same as Cutting / Packing: every CONFIRMED school order is listed (including ones already used)
+  const confirmedOrders = schoolOrders.filter(o => o.status === 'CONFIRMED')
 
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<CreateAccessoryDcRequest>({
@@ -230,7 +231,14 @@ export default function AccessoryDcPage() {
                 onChange={v => setForm(p => ({ ...p, schoolOrderId: v || undefined }))}
                 disabled={usedOrders.loading}
                 placeholder={usedOrders.loading ? 'Loading…' : 'None'}
-                options={confirmedOrders.map(o => ({ value: o.id, label: `${o.orderNumber} — ${o.schoolName}`, sublabel: o.subject }))}
+                options={confirmedOrders.map(o => ({
+                  value: o.id,
+                  label: `${o.orderNumber} — ${o.schoolName}`,
+                  sublabel: [
+                    o.subject,
+                    usedOrders.usedIds.has(o.id) ? 'Already has a confirmed Accessory DC' : null,
+                  ].filter(Boolean).join(' · ') || undefined,
+                }))}
               />
               <UsedSourcesNotice error={usedOrders.error} onRetry={usedOrders.reload} />
             </div>
