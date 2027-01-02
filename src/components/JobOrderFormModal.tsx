@@ -395,8 +395,6 @@ export function JobOrderFormModal({ initial, onClose, onSaved }: {
                       ownIds={ownRollIds}
                       onToggle={id => toggleRoll(idx, id)}
                       unitOfMeasure={fab?.unit ?? 'METER'}
-                      reservedBy="another Draft Job Order or Cutting DC"
-                      reservedHint="confirm or edit that document to free this roll"
                     />
                   ) : (
                     <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Loading rolls…</div>

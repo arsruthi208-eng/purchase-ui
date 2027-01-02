@@ -10,8 +10,6 @@ export function RollPicker({
   requiredMeters,
   unitOfMeasure,
   ownIds = [],
-  reservedBy = 'a Draft DC',
-  reservedHint = 'confirm or edit that DC to free this roll',
 }: {
   rolls: FabricRoll[]
   selectedIds: string[]
@@ -22,13 +20,20 @@ export function RollPicker({
   unitOfMeasure: string
   /** Rolls reserved by the document being edited: shown as normal selectable rolls */
   ownIds?: string[]
-  /** Who holds the other reserved rolls (wording only) */
-  reservedBy?: string
-  reservedHint?: string
 }) {
   const unit = shortUnit(unitOfMeasure)
   const availableRolls = rolls.filter(r => (r.status === 'AVAILABLE' || (r.status === 'IN_USE' && ownIds.includes(r.id))) && !blockedIds.includes(r.id))
   const reservedRolls  = rolls.filter(r => r.status === 'IN_USE' && !ownIds.includes(r.id))
+
+  // Group reserved rolls by the cutting DC that holds them for a clear banner message
+  const reservedGroups = reservedRolls.reduce<Record<string, { count: number; meters: number; status: string }>>((acc, r) => {
+    const key = r.reservedByCuttingNumber ?? 'unknown DC'
+    const st  = r.reservedByCuttingStatus ?? ''
+    if (!acc[key]) acc[key] = { count: 0, meters: 0, status: st }
+    acc[key].count   += 1
+    acc[key].meters  += r.quantityMeters
+    return acc
+  }, {})
 
   if (rolls.length === 0) return (
     <div style={{ fontSize: 11, color: 'var(--text-muted)', padding: '4px 0' }}>
@@ -63,13 +68,26 @@ export function RollPicker({
       {/* Reserved rolls notice — only shown if some rolls are IN_USE */}
       {reservedRolls.length > 0 && (
         <div style={{
-          display: 'flex', alignItems: 'center', gap: 6,
-          marginBottom: 6, padding: '5px 10px',
+          marginBottom: 6, padding: '6px 10px',
           background: '#fef3c7', borderRadius: 6, border: '1px solid #fde68a',
           fontSize: 11, color: '#92400e',
         }}>
-          <span style={{ fontWeight: 700 }}>⚠ {reservedRolls.length} roll{reservedRolls.length !== 1 ? 's' : ''} ({reservedMeters.toFixed(2)} {unit}) reserved in {reservedBy}</span>
-          <span style={{ color: '#b45309' }}>— shown below in grey, not selectable</span>
+          <span style={{ fontWeight: 700 }}>
+            ⚠ {reservedRolls.length} roll{reservedRolls.length !== 1 ? 's' : ''} ({reservedMeters.toFixed(2)} {unit}) reserved
+          </span>
+          <span style={{ color: '#b45309' }}> — shown below in grey, not selectable</span>
+          <div style={{ marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+            {Object.entries(reservedGroups).map(([dc, g]) => (
+              <span key={dc} style={{
+                background: g.status === 'CONFIRMED' ? '#d1fae5' : '#fde68a',
+                color:      g.status === 'CONFIRMED' ? '#065f46' : '#92400e',
+                border:     `1px solid ${g.status === 'CONFIRMED' ? '#6ee7b7' : '#fcd34d'}`,
+                borderRadius: 4, padding: '1px 6px', fontWeight: 700,
+              }}>
+                {dc}{g.status ? ` (${g.status})` : ''} — {g.count} roll{g.count !== 1 ? 's' : ''}, {g.meters.toFixed(2)} {unit}
+              </span>
+            ))}
+          </div>
         </div>
       )}
 
@@ -122,7 +140,10 @@ export function RollPicker({
         {reservedRolls.map(r => (
           <div
             key={r.id}
-            title={`Reserved in ${reservedBy} — ${reservedHint}`}
+            title={r.reservedByCuttingNumber
+              ? `Reserved in ${r.reservedByCuttingNumber}${r.reservedByCuttingStatus ? ` (${r.reservedByCuttingStatus})` : ''} — confirm or delete that DC to free this roll`
+              : 'Reserved in another cutting DC — confirm or delete that DC to free this roll'
+            }
             style={{
               display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
               padding: '7px 10px', borderRadius: 7,

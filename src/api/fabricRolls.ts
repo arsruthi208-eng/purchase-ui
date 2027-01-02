@@ -10,6 +10,10 @@ export interface FabricRoll {
   consumedQuantity?: number | null
   /** consumedQuantity was rebuilt for a DC confirmed before per-roll tracking */
   consumedEstimated?: boolean
+  /** Cutting DC number that holds this roll IN_USE (e.g. "AUCU082") */
+  reservedByCuttingNumber?: string | null
+  /** Status of that cutting DC ("DRAFT" | "CONFIRMED") */
+  reservedByCuttingStatus?: string | null
 }
 
 /** Row entry the user fills while creating an opening stock or GRN entry */
